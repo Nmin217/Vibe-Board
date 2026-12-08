@@ -427,6 +427,7 @@ function dzBuildTissueTier(isPlant, color){
   const hotspots = [];
   const n = 4, spacing = 0.42;
   let wallHotspotSet = false, nucleusHotspotSet = false;
+  const allCells = [], allNuclei = []; // a pick lights up every cell, not just the one the label sits on
   for(let i = 0; i < n; i++){
     for(let j = 0; j < n; j++){
       const x = (i - (n-1)/2) * spacing, y = (j - (n-1)/2) * spacing;
@@ -441,20 +442,22 @@ function dzBuildTissueTier(isPlant, color){
       }
       cellMesh.position.set(x, y, z);
       group.add(cellMesh);
+      allCells.push(cellMesh);
       const nucleus = new THREE.Mesh(dzOrganicGeometry(spacing*0.16, 2, 0.1, i*2.2+j*4.4), dzMakeMat(0x7f9cff, 0.95, { emissive: 0x2a3a8f, emissiveIntensity: 0.35, roughness: 0.35, clearcoat: 0.4 }));
       nucleus.position.set(x + spacing*0.05, y - spacing*0.04, z + 0.05);
       group.add(nucleus);
+      allNuclei.push(nucleus);
       if(i === 1 && j === 2 && !wallHotspotSet){
         wallHotspotSet = true;
         hotspots.push({ id:'wall', label: isPlant ? 'Cell wall' : 'Cell membrane', color:'#ffcf5c',
-          localPos:[x + spacing*0.4, y, z+0.1], mesh: cellMesh,
+          localPos:[x + spacing*0.4, y, z+0.1], mesh: allCells,
           fact: isPlant
             ? "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton and paper. Stiffened with lignin in wood, it lets a tree stand 300 feet tall without a skeleton."
             : "Unlike a plant cell, this one has no rigid wall — just a flexible membrane. That's exactly why animal cells (and this worm's) can squish, change shape, and even crawl." });
       }
       if(i === 2 && j === 1 && !nucleusHotspotSet){
         nucleusHotspotSet = true;
-        hotspots.push({ id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[x + spacing*0.05, y - spacing*0.04, z+0.15], mesh: nucleus,
+        hotspots.push({ id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[x + spacing*0.05, y - spacing*0.04, z+0.15], mesh: allNuclei,
           fact:"Every cell you can see here is carrying a full copy of the genome — the complete instruction manual for building the whole organism, packed into something a few thousandths of a millimeter wide." });
       }
     }
@@ -571,7 +574,7 @@ function dzBuildOrganelleTier(color){
   }
 
   const hotspots = [
-    { id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[-0.35, 0.65, 0.2], mesh: nucleus,
+    { id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[-0.35, 0.65, 0.2], mesh: [nucleus, envelope],
       fact:"The nucleus is often called the cell's control center, but it doesn't send instructions out directly — it ships out RNA copies of genes, like sending photocopies instead of the original blueprint." },
     { id:'er', label:'Endoplasmic reticulum', color:'#ffb37a', localPos:[0.3, 0.35, 0.1], mesh: erSheets,
       fact:"The ER is the cell's factory floor — about a third of all the kinds of protein a cell makes are threaded into it as they're built, to be folded and sent onward." },
@@ -635,7 +638,7 @@ function dzBuildChromosomeTier(){
   const armLen = 0.75, thick = 0.15, segCount = 7;
   const dirs = [[-0.55,0.83],[-0.83,-0.55],[0.55,-0.83],[0.83,0.55]];
   const bandColors = [0xe8b8e6, 0x7a3f7e]; // true 2-tone alternating banding (real G-banding is light/dark, not multi-hued)
-  let firstArmSegments = [];
+  const armMeshes = []; // every arm segment and tip, so a pick lights the whole chromosome's arms
   dirs.forEach(([dx,dy], armIdx) => {
     for(let s = 0; s < segCount; s++){
       const t0 = s / segCount, t1 = (s + 1) / segCount;
@@ -649,12 +652,13 @@ function dzBuildChromosomeTier(){
       seg.position.copy(p0).lerp(p1, 0.5);
       seg.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), p1.clone().sub(p0).normalize());
       group.add(seg);
-      if(armIdx === 0) firstArmSegments.push(seg);
+      armMeshes.push(seg);
     }
     // Rounded tip cap
     const tip = new THREE.Mesh(new THREE.SphereGeometry(thick*0.38, 10, 10), dzMakeMat(bandColors[bandColors.length-1], 1, { roughness: 0.35, clearcoat: 0.5 }));
     tip.position.set(dx*armLen, dy*armLen, 0);
     group.add(tip);
+    armMeshes.push(tip);
   });
   const centromere = new THREE.Mesh(new THREE.SphereGeometry(thick*0.62, 16, 16), dzMakeMat(0xff9dbc, 1, { emissive: 0x8a2f5f, emissiveIntensity: 0.35, roughness: 0.3, clearcoat: 0.55 }));
   group.add(centromere);
@@ -666,7 +670,7 @@ function dzBuildChromosomeTier(){
       fact: isPlant
         ? "Right before a cell divides, each chromosome's two identical copies stay zipped together at the centromere — then get yanked apart to opposite ends of the cell in a matter of minutes. Arabidopsis has 10 chromosomes (2n = 10)."
         : "This is the textbook X shape. Real worm chromosomes have no single centromere: spindle fibres grab them along their whole length (they're 'holocentric'). The worm has 12 chromosomes (2n = 12)." },
-    { id:'band', label:'Chromosome arm', color:'#8a4f86', localPos:[dirs[0][0]*armLen*0.6, dirs[0][1]*armLen*0.6, 0], mesh: firstArmSegments,
+    { id:'band', label:'Chromosome arms', color:'#8a4f86', localPos:[dirs[0][0]*armLen*0.6, dirs[0][1]*armLen*0.6, 0], mesh: armMeshes,
       fact:"Human chromosomes are told apart by stripy stained bands, but worm and Arabidopsis chromosomes are too tiny — scientists identify them with glowing DNA probes (FISH) instead." }
   ];
   return { group, hotspots };
@@ -693,7 +697,7 @@ function dzBuildDnaTier(){
   });
   const rungCount = 22;
   const emissiveMap = { A:0x1a6a3a, T:0x8a2a2a, G:0x1a4a8a, C:0x8a6a00 };
-  let firstRungMeshes = [];
+  const rungMeshes = []; // every base pair, not just the first rung
   for(let i = 0; i < rungCount; i++){
     const y = -h/2 + (i/rungCount)*h;
     const ang = (i/rungCount) * Math.PI * 2 * turns;
@@ -707,13 +711,13 @@ function dzBuildDnaTier(){
       rung.position.copy(p1).lerp(p2, 0.5);
       rung.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), p2.clone().sub(p1).normalize());
       group.add(rung);
-      if(i === 0) firstRungMeshes.push(rung);
+      rungMeshes.push(rung);
     });
   }
   const hotspots = [
-    { id:'basepair', label:'Base pair', color:'#3ddc73', localPos:[0, 0.1, amplitude], mesh: firstRungMeshes,
+    { id:'basepair', label:'Base pair', color:'#3ddc73', localPos:[0, 0.1, amplitude], mesh: rungMeshes,
       fact:"There are only 4 letters in the DNA alphabet — A, T, G, and C — yet their order across ~100 million positions (worm) or ~135 million (Arabidopsis) spells out an entire organism." },
-    { id:'backbone', label:'Sugar-phosphate backbone', color:'#4d9eff', localPos:[amplitude, 0.6, 0], mesh: strands[0],
+    { id:'backbone', label:'Sugar-phosphate backbone', color:'#4d9eff', localPos:[amplitude, 0.6, 0], mesh: strands,
       fact:"The twisting 'rails' of the double helix are made of alternating sugar and phosphate molecules. The helix completes one full twist roughly every 10.5 base pairs." }
   ];
   return { group, hotspots };

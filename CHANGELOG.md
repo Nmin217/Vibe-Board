@@ -1,3 +1,13 @@
+## v47 — December 7, 2026
+
+### Deep Zoom: picking a part lights up every copy of it
+Choosing a structure used to light up only the one copy the label sat
+on. Now every copy glows:
+- **Tissue:** every cell's wall or membrane, and every nucleus (16 each).
+- **Organelle:** the nucleus together with its envelope.
+- **Chromosome:** all four arms ("Chromosome arms"), not just one.
+- **DNA:** every base pair and both backbone strands.
+
 ## v46 — December 7, 2026
 
 ### Every zoom level is now a realistic micrograph
