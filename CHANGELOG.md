@@ -1,3 +1,15 @@
+## v48 — December 7, 2026
+
+### Deep Zoom: click anywhere on the model to select it
+You no longer have to hit the small lettered dots. Clicking (or tapping)
+any part of the 3D model selects whatever is under the pointer, lights
+up every copy of it and shows its fact. Parts inside a cell or nucleus
+take priority over the membrane around them. A near-miss on a thin part
+(an ER sheet, a DNA rung) still counts, and a click on an unlabelled part
+of the model picks the nearest label. Dragging still rotates without
+selecting anything, and the cursor turns into a pointer over anything
+you can pick.
+
 ## v47 — December 7, 2026
 
 ### Deep Zoom: picking a part lights up every copy of it

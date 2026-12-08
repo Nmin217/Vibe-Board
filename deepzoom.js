@@ -207,6 +207,30 @@ function dzWireControls(){
     else dzDragging = false;
   }, { passive: true });
 
+  // Tap/click (not a drag) selects whatever is under the pointer.
+  let downX = 0, downY = 0, downPointers = 0, multiTouch = false;
+  el.addEventListener('pointerdown', e => {
+    downPointers++;
+    if(downPointers > 1) multiTouch = true;
+    if(downPointers === 1){ downX = e.clientX; downY = e.clientY; multiTouch = false; }
+  });
+  el.addEventListener('pointerup', e => {
+    downPointers = Math.max(0, downPointers - 1);
+    if(multiTouch || Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+    const pick = dzHotspotAt(e.clientX, e.clientY);
+    if(pick) dzSelectHotspot(pick.tierId, pick.hs.id);
+  });
+  el.addEventListener('pointercancel', () => { downPointers = 0; });
+  // Pointer cursor over anything selectable (throttled; mouse only).
+  let hoverT = 0;
+  el.addEventListener('pointermove', e => {
+    if(e.pointerType !== 'mouse' || dzDragging) return;
+    const now = performance.now();
+    if(now - hoverT < 80) return;
+    hoverT = now;
+    el.style.cursor = dzHotspotAt(e.clientX, e.clientY) ? 'pointer' : '';
+  });
+
   window.addEventListener('resize', dzResize);
 }
 
@@ -849,6 +873,76 @@ function dzSelectHotspot(tierId, hsId){
   dzDom.sidSub.textContent = DZ_TIERS.find(t => t.id === tierId).label + ' tier';
   dzDom.sidBody.innerHTML = `<div class="fact"><div class="fact-lbl">Did you know</div><div class="fact-val">${hs.fact}</div></div>`;
   if(hs.mesh) dzApplyHighlight(hs.mesh);
+}
+
+/* ---- Click anywhere on the model to select what's under the cursor ----
+   Casts a ray into the tier on screen and maps the mesh it hits back to
+   that tier's hotspot. Enclosing shells (cell membrane/wall, nuclear
+   envelope) cover everything inside them, so a hit on something inside
+   wins over the shell around it. A click on an unlabelled part of the
+   model (e.g. the worm's body wall) picks the nearest label instead. */
+const DZ_ENCLOSING = new Set(['wall', 'membrane', 'envelope']);
+const dzRaycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
+if(dzRaycaster) dzRaycaster.params.Line.threshold = 0.01;
+function dzPickTierId(){
+  const st = dzGetTierState(dzZoom);
+  return (st.next && st.blend >= 0.5) ? st.next.id : st.tier.id;
+}
+function dzMeshMap(entry){
+  if(entry._meshMap) return entry._meshMap;
+  const map = new Map();
+  entry.hotspots.forEach(hs => {
+    (Array.isArray(hs.mesh) ? hs.mesh : [hs.mesh]).forEach(m => { if(m && !map.has(m)) map.set(m, hs); });
+  });
+  return (entry._meshMap = map);
+}
+function dzHotspotAt(clientX, clientY){
+  if(!dzReady || !dzRaycaster || !currentOrg) return null;
+  const tierId = dzPickTierId();
+  const entry = dzGetOrBuildTier(tierId);
+  if(!entry) return null;
+  const rect = dzDom.canvas.getBoundingClientRect();
+  const map = dzMeshMap(entry);
+  let anyHit = false;
+  const castAt = (x, y) => {
+    const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+    dzRaycaster.setFromCamera(ndc, dzCamera);
+    const hits = dzRaycaster.intersectObject(entry.group, true);
+    if(hits.length) anyHit = true;
+    let shell = null;
+    for(const h of hits){
+      let o = h.object, hs = null;
+      while(o && o !== entry.group && !(hs = map.get(o))) o = o.parent;
+      if(!hs) continue;
+      if(!DZ_ENCLOSING.has(hs.id)) return hs;
+      if(!shell) shell = hs;
+    }
+    return shell;
+  };
+  let found = castAt(clientX, clientY);
+  // Thin parts (DNA rungs, ER sheets, Golgi arcs) are easy to miss by a few
+  // pixels, so a near-miss also checks a small ring around the click.
+  for(const r of [8, 16]){
+    if(found) break;
+    for(let k = 0; k < 8 && !found; k++){
+      const a = k * Math.PI / 4;
+      found = castAt(clientX + Math.cos(a) * r, clientY + Math.sin(a) * r);
+    }
+  }
+  if(found) return { tierId, hs: found };
+  // Nothing labelled under the cursor: nearest label on screen, anywhere on
+  // the model, or within a short reach of it when the click missed entirely.
+  const reach = anyHit ? Infinity : 110;
+  let best = null, bestD = reach;
+  const v = new THREE.Vector3();
+  entry.hotspots.forEach(hs => {
+    v.set(hs.localPos[0], hs.localPos[1], hs.localPos[2]);
+    entry.group.localToWorld(v).project(dzCamera);
+    if(v.z > 1) return;
+    const d = Math.hypot((v.x * 0.5 + 0.5) * rect.width + rect.left - clientX, (-v.y * 0.5 + 0.5) * rect.height + rect.top - clientY);
+    if(d < bestD){ bestD = d; best = hs; }
+  });
+  return best ? { tierId, hs: best } : null;
 }
 
 /* Sidebar list of every part in the CURRENT tier -- a calmer, uncluttered
