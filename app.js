@@ -8,6 +8,7 @@ let render3DNeeded = true;      // Flag: does 3D need rendering?
 let animationFrameId = null;    // Track animation frame ID to cancel it
 let activeHs = null;
 let kioskMode = false;
+const APP_VERSION = 'v45'; // shown in the top bar -- bump together with CHANGELOG.md
 
 /* ============================================================
    FULLSCREEN / KIOSK
@@ -30,6 +31,20 @@ function toggleKioskMode(){
   document.body.classList.toggle('kiosk-mode', kioskMode);
   document.getElementById('kiosk-btn').classList.toggle('active', kioskMode);
   document.getElementById('kiosk-btn').textContent = kioskMode ? '🔓 Exit kiosk' : '🔒 Kiosk mode';
+}
+
+/* ============================================================
+   SMALL SAFETY HELPERS
+   ============================================================ */
+// Escape text before putting it into innerHTML.
+function escapeHtml(v){
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+// Serialize a value as a JS argument that is safe inside a single-quoted
+// onclick='...' attribute. Plain JSON.stringify left apostrophes as-is, so
+// any text like "worm's" would have closed the attribute and broken the button.
+function jsArg(v){
+  return JSON.stringify(v).replace(/[&'<>]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
 }
 
 /* ============================================================
@@ -279,8 +294,14 @@ function onResize(){
   ensure3DAnimating();
 }
 window.addEventListener('resize', onResize);
+let _imgResizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_imgResizeTimer);
+  _imgResizeTimer = setTimeout(() => { if(currentView === 'imagery' && currentOrg) redrawImgMain(); }, 150);
+});
 
 let lastRender3DTime = 0;
+let hotspotsSettling = false;
 const RENDER_3D_INTERVAL = 1000 / 30; // Cap actual draws at ~30fps -- halves render() calls
                                         // during drag/auto-rotate/momentum, which is when CPU
                                         // usage is highest. Camera/orbit state still updates on
@@ -361,10 +382,13 @@ function animate(now){
   const elapsed = now - lastRender3DTime;
 
   if(isActive && elapsed >= RENDER_3D_INTERVAL) {
-    updateHotspotScreenPositions();
+    hotspotsSettling = updateHotspotScreenPositions();
     renderer.render(scene, camera);
     render3DNeeded = false;
     lastRender3DTime = now;
+  } else if(hotspotsSettling) {
+    // Scene is still, but labels haven't caught up yet: move only the DOM labels.
+    hotspotsSettling = updateHotspotScreenPositions();
   } else if(!isActive && AMBIENT_MOTION_ENABLED && elapsed >= AMBIENT_INTERVAL) {
     applyAmbientMotion(now / 1000);
     updateHotspotScreenPositions();
@@ -424,28 +448,20 @@ function hideDragHintOnce(){
 document.getElementById('gl-canvas').addEventListener('mousedown', hideDragHintOnce);
 document.getElementById('gl-canvas').addEventListener('touchstart', hideDragHintOnce, { passive: true });
 
-// Deselect hotspots when clicking empty canvas
+// Deselect hotspots when tapping empty canvas -- but only for a real tap.
+// A drag-to-orbit also ends in a 'click' event, and treating that as a
+// deselect meant every rotation cleared the visitor's selection.
+let _glPressX = 0, _glPressY = 0;
+document.getElementById('gl-canvas').addEventListener('pointerdown', e => { _glPressX = e.clientX; _glPressY = e.clientY; });
 document.getElementById('gl-canvas').addEventListener('click', (e) => {
-  // Only deselect if clicking on canvas itself, not on a hotspot
-  if(e.target.id === 'gl-canvas'){
-    activeHs = null;
-    hotspotAnchors.forEach(a => a.el.classList.remove('active'));
-    domCache.sidTitle3d.textContent = 'Select a structure';
-    domCache.sidBody3d.innerHTML = '<div class="sid-empty"><div class="big-icon">👆</div>Tap any labeled point on the 3D model</div>';
-    
-    // Remove highlighting glow
-    orgGroup.traverse(obj => {
-      if(obj.isMesh && obj.material){
-        if(obj.material.emissive){
-          obj.material.emissiveIntensity = 0;
-        }
-        if(obj.material.opacity !== undefined){
-          obj.material.opacity = 0.95;
-        }
-      }
-    });
-    animate();
-  }
+  if(e.target.id !== 'gl-canvas') return;
+  if(Math.hypot(e.clientX - _glPressX, e.clientY - _glPressY) > 6) return; // was a drag
+  activeHs = null;
+  hotspotAnchors.forEach(a => a.el.classList.remove('active'));
+  domCache.sidTitle3d.textContent = 'Select a structure';
+  domCache.sidSub3d.textContent = 'Tap a hotspot on the model';
+  domCache.sidBody3d.innerHTML = '<div class="sid-empty"><div class="big-icon">👆</div>Tap any labeled point on the 3D model</div>';
+  highlight3dStructure(null);
 });
 
 /* ============================================================
@@ -454,16 +470,30 @@ document.getElementById('gl-canvas').addEventListener('click', (e) => {
    PBR-ish materials and proper normals — this is what gives true
    shading/depth instead of a flat sprite.
    ============================================================ */
+// Frees everything a group holds on the GPU: geometries, materials AND the
+// textures those materials reference. material.dispose() does not free its
+// textures, and each worm build makes two 2048x512 canvas textures -- so
+// without this every organism switch leaked several MB of GPU memory in each
+// 3D tab, which adds up on a kiosk that runs all day. Shared by app.js,
+// deepzoom.js and timelapse.js.
+const TEXTURE_SLOTS = ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalnessMap',
+  'emissiveMap', 'alphaMap', 'aoMap', 'displacementMap', 'clearcoatMap', 'transmissionMap'];
+function disposeObject3D(root){
+  root.traverse(obj => {
+    if(obj.geometry) obj.geometry.dispose();
+    if(obj.material){
+      (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => {
+        TEXTURE_SLOTS.forEach(k => { if(m[k] && m[k].isTexture) m[k].dispose(); });
+        m.dispose();
+      });
+    }
+  });
+}
+
 function clearOrgGroup(){
   if(orgGroup){
     scene.remove(orgGroup);
-    orgGroup.traverse(obj => {
-      if(obj.geometry) obj.geometry.dispose();
-      if(obj.material){
-        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-        mats.forEach(m => m.dispose());
-      }
-    });
+    disposeObject3D(orgGroup);
   }
   orgGroup = new THREE.Group();
   scene.add(orgGroup);
@@ -628,9 +658,9 @@ function buildWormModel(targetGroup){
     color: 0xffffff,
     clearcoat: 0.10,
     clearcoatRoughness: 0.6,
-    transmission: 0.05,
-    thickness: 0.5,
-    ior: 1.4,
+    // (no `transmission`: any non-zero value forces three.js to render the
+    // whole scene an extra time every frame -- the 0.05 that was here cost
+    // that full pass for a barely visible effect, in all three 3D tabs.)
     transparent: true,
     opacity: 0.97,
     side: THREE.FrontSide
@@ -960,8 +990,13 @@ function buildGenericModel(org){
 /* ============================================================
    HOTSPOT 3D -> 2D SCREEN PROJECTION
    ============================================================ */
+// Returns true while any label is still easing toward its projected spot,
+// so the render loop knows to keep calling this even after the 3D scene
+// itself has stopped needing redraws (otherwise labels froze part-way and
+// ended up floating hundreds of pixels away from the structure they name).
 function updateHotspotScreenPositions(){
-  if(!hotspotAnchors.length || !glReady) return;
+  if(!hotspotAnchors.length || !glReady) return false;
+  let settling = false;
   if(!cachedCanvasWrapRect) cachedCanvasWrapRect = domCache.canvasWrap.getBoundingClientRect();
   const rect = cachedCanvasWrapRect;
 
@@ -997,6 +1032,8 @@ function updateHotspotScreenPositions(){
     } else {
       anchor._smoothX += (x - anchor._smoothX) * 0.25;
       anchor._smoothY += (y - anchor._smoothY) * 0.25;
+      if(Math.abs(x - anchor._smoothX) > 0.5 || Math.abs(y - anchor._smoothY) > 0.5) settling = true;
+      else { anchor._smoothX = x; anchor._smoothY = y; }
     }
     anchor._wasVisible = true;
 
@@ -1004,6 +1041,7 @@ function updateHotspotScreenPositions(){
     anchor.el.style.top = anchor._smoothY + 'px';
     anchor.el.style.display = 'flex';
   });
+  return settling;
 }
 
 function buildHotspotsForOrg(org, positionMap){
@@ -1075,34 +1113,51 @@ function select3dHotspot(id){
   domCache.sidBody3d.innerHTML = `
     <div class="fact"><div class="fact-lbl">${lbl}</div><div class="fact-val">${mdata.desc}</div></div>
     <div class="tags">${tags}</div>
-    <button class="deep-btn" onclick='exploreDeeper(${JSON.stringify(hs.name + " — " + lbl)}, ${JSON.stringify(`<p style="margin-bottom:14px">${mdata.desc}</p><div class="tags">${tags}</div>`)})'>📘 Explore deeper</button>`;
+    <button class="deep-btn" onclick='exploreDeeper(${jsArg(hs.name + " — " + lbl)}, ${jsArg(`<p style="margin-bottom:14px">${mdata.desc}</p><div class="tags">${tags}</div>`)})'>📘 Explore deeper</button>`;
 }
 
+// Highlights the mesh(es) named `hotspotId` (pass null to clear). Each
+// material's original emissive colour/intensity/opacity is remembered the
+// first time we touch it, so clearing restores the designed look exactly
+// instead of guessing values. While an internal organ is selected the worm
+// body is faded so the glowing organ inside it is actually visible.
 function highlight3dStructure(hotspotId){
   if(!orgGroup) return;
-  
-  console.log('Highlighting:', hotspotId); // Debug: see what ID we're getting
-  
-  // Reset all meshes to normal
+  const hs = hotspotId && currentOrg && (currentOrg.hotspots3d || []).find(h => h.id === hotspotId);
+  const glowColor = new THREE.Color(hs && hs.color ? hs.color : '#ffd84a');
+  let found = false;
   orgGroup.traverse(obj => {
-    if(obj && obj.isMesh && obj.material && obj.material.emissive){
-      obj.material.emissiveIntensity = 0;
-    }
-  });
-  
-  // Highlight only the selected mesh by exact name match
-  orgGroup.traverse(obj => {
-    if(obj && obj.isMesh && obj.name === hotspotId){
-      console.log('Found mesh to highlight:', obj.name);
-      if(obj.material && obj.material.emissive){
-        obj.material.emissiveIntensity = 1.5;
-        obj.material.emissive.setHex(0xffff00); // Bright yellow
+    if(!obj.isMesh || !obj.material) return;
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    mats.forEach(m => {
+      const ud = m.userData;
+      if(!ud._orig){
+        ud._orig = {
+          emissive: m.emissive ? m.emissive.getHex() : null,
+          emissiveIntensity: m.emissiveIntensity,
+          opacity: m.opacity
+        };
       }
-    }
+      // restore
+      if(m.emissive && ud._orig.emissive !== null){
+        m.emissive.setHex(ud._orig.emissive);
+        m.emissiveIntensity = ud._orig.emissiveIntensity;
+      }
+      m.opacity = ud._orig.opacity;
+      if(hotspotId && obj.name === hotspotId && m.emissive){
+        m.emissive.copy(glowColor);
+        m.emissiveIntensity = 0.9;
+        found = true;
+      }
+    });
   });
-  
-  // Force render
-  if(renderer) renderer.render(scene, camera);
+  // Fade the worm body so internal organs show through while selected.
+  const body = orgGroup.getObjectByName('body');
+  if(found && body && body.material && body.material.transparent && hotspotId !== 'body'){
+    body.material.opacity = 0.38;
+  }
+  render3DNeeded = true;
+  ensure3DAnimating();
 }
 
 function setMode(m){
@@ -1178,7 +1233,7 @@ function switchOrg(id){
   document.getElementById('sid-body-3d').innerHTML = '<div class="sid-empty"><div class="big-icon">👆</div>Tap any labeled point on the 3D model</div>';
   document.getElementById('sid-title-3d').textContent = 'Select a structure';
   document.getElementById('sid-sub-3d').textContent = 'Tap a hotspot';
-  document.getElementById('topbar-sub').textContent = `Viewing ${org.name} — ${org.tagline || ''} · v44`;
+  document.getElementById('topbar-sub').textContent = `Viewing ${org.name} — ${org.tagline || ''} · ${APP_VERSION}`;
   if(typeof THREE !== 'undefined' && glReady){
     try{ loadOrgInto3D(org); resetView(); }
     catch(err){ console.error('Failed to load 3D model for', org.id, err); }
@@ -1249,9 +1304,11 @@ function toggleMutantView(){
   updateMutantToggleUI();
   updateMutantBanner();
   if(currentOrg && typeof THREE !== 'undefined' && glReady){
-    try{ loadOrgInto3D(currentOrg); }
+    try{ loadOrgInto3D(currentOrg); if(activeHs) highlight3dStructure(activeHs); }
     catch(err){ console.error('Failed to rebuild 3D model for mutant toggle', err); }
   }
+  // Deep Zoom's organism tier reuses this model, so drop its cached copy too.
+  if(typeof dzOnOrgChanged === 'function') dzOnOrgChanged();
   render3DNeeded = true;
   ensure3DAnimating();
 }
@@ -1328,10 +1385,12 @@ function initImagery(){
     cx.fillText('No imagery available for this organism yet', r.width / 2, r.height / 2);
     document.getElementById('img-hotspot-layer').innerHTML = '';
     document.getElementById('img-thumb-strip').innerHTML = '';
+    // Only the empty state needs a placeholder; showImage() fills the panel
+    // (description + provenance) when there is an image.
+    document.getElementById('sid-title-img').textContent = 'Imagery';
+    document.getElementById('sid-sub-img').textContent = org.name || '';
+    document.getElementById('sid-body-img').innerHTML = '<div class="sid-empty"><div class="big-icon">🔬</div>Click a highlighted region</div>';
   }
-  document.getElementById('sid-title-img').textContent = 'Imagery';
-  document.getElementById('sid-sub-img').textContent = org.name || '';
-  document.getElementById('sid-body-img').innerHTML = '<div class="sid-empty"><div class="big-icon">🔬</div>Click a highlighted region</div>';
 }
 
 function buildThumbStrip(imgs){
@@ -1353,9 +1412,9 @@ function buildThumbStrip(imgs){
         const full = getProceduralCanvas(src.key, 480, 360);
         tc.getContext('2d').drawImage(full, 0, 0, 192, 144);
       } else {
-        const im = new Image();
-        im.onload = () => tc.getContext('2d').drawImage(im, 0, 0, 192, 144);
-        im.src = src.url;
+        const paint = () => { const e = getUrlImage(src.url); if(e.ok) tc.getContext('2d').drawImage(e.img, 0, 0, 192, 144); };
+        const e = getUrlImage(src.url, paint);
+        if(e.ok) paint();
       }
     };
     if('requestIdleCallback' in window) requestIdleCallback(renderThumb, { timeout: 800 });
@@ -1378,41 +1437,91 @@ function showImage(idx){
   const loadingEl = document.getElementById('img-loading');
   loadingEl.style.opacity = '1'; loadingEl.style.display = 'flex';
   const imgData = imgs[idx];
-  requestAnimationFrame(() => {
-    drawMainImage(imgData);
-    document.getElementById('img-zoom-badge').textContent = '100%';
-    buildImgHotspots(imgData);
-    currentHotspotSetKey = 'organism|' + (currentOrg ? currentOrg.id : '') + '|' + imgData.id;
-    // Initialize hotspot layer transform
-    const hotspotLayer = document.getElementById('img-hotspot-layer');
-    hotspotLayer.style.transform = 'translate(0, 0) scale(1)';
-    hotspotLayer.style.transformOrigin = '50% 50%';
+  // Two frames: the first lets the spinner actually paint before the (first-
+  // time) render of a simulated micrograph, which can take a moment.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if(currentImgIdx !== idx) return; // visitor already moved on
+    currentHotspotSetKey = null;      // force hotspots to rebuild for this image
+    redrawImgMain();
     loadingEl.style.opacity = '0';
     setTimeout(() => { loadingEl.style.display = 'none'; }, 300);
-  });
+  }));
   document.getElementById('sid-title-img').textContent = imgData.label;
   document.getElementById('sid-sub-img').textContent = `${imgData.modality} · ${imgData.mag}`;
-  const videoBtn = imgData.video ? `<button class="video-btn" onclick='exploreDeeper(${JSON.stringify(imgData.label)}, ${JSON.stringify(imgData.desc)}, ${JSON.stringify(imgData.video)})'>▶ Watch related video</button>` : '';
-  document.getElementById('sid-body-img').innerHTML = `<div class="fact"><div class="fact-lbl">Description</div><div class="fact-val">${imgData.desc}</div></div>${videoBtn}<div class="sid-empty" style="height:70px"><div class="big-icon">👆</div>Click a colored hotspot on the image</div>`;
+  const videoBtn = imgData.video ? `<button class="video-btn" onclick='exploreDeeper(${jsArg(imgData.label)}, ${jsArg(imgData.desc)}, ${jsArg(imgData.video)})'>▶ Watch related video</button>` : '';
+  const provenance = imgProvenanceHtml(imgData);
+  document.getElementById('sid-body-img').innerHTML = `<div class="fact"><div class="fact-lbl">Description</div><div class="fact-val">${imgData.desc}</div></div>${provenance}${videoBtn}<div class="sid-empty" style="height:70px"><div class="big-icon">👆</div>Click a colored hotspot on the image</div>`;
 }
 
-function drawMainImage(imgData){
-  const viewer = document.getElementById('img-viewer');
-  const mc = document.getElementById('img-main-canvas');
-  const vr = viewer.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  mc.width = Math.round(vr.width * dpr); mc.height = Math.round(vr.height * dpr);
-  mc.style.width = vr.width + 'px'; mc.style.height = vr.height + 'px';
-  const cx = mc.getContext('2d');
+// Tells visitors whether they are looking at a simulation or a real photo.
+function imgProvenanceHtml(imgData){
   const src = resolveImageSource(imgData.image);
-  if(src.kind === 'procedural'){
-    const canvasSrc = getProceduralCanvas(src.key, mc.width, mc.height);
-    cx.drawImage(canvasSrc, 0, 0, mc.width, mc.height);
-  } else {
-    const im = new Image();
-    im.onload = () => cx.drawImage(im, 0, 0, mc.width, mc.height);
-    im.src = src.url;
+  if(src.kind === 'procedural') return `<div class="img-provenance">Simulated image — generated to show what this technique reveals, not a photograph.</div>`;
+  return imgData.credit ? `<div class="img-provenance">Image: ${escapeHtml(imgData.credit)}</div>` : '';
+}
+
+// Real-photo images (an imagery entry whose `image` is a URL): load each URL
+// once and reuse it. Previously every pan/zoom frame created a new Image(),
+// with no error handling, and a slow older load could paint over a newer one.
+const _urlImgCache = {};
+function getUrlImage(url, onSettled){
+  let e = _urlImgCache[url];
+  if(!e){
+    e = _urlImgCache[url] = { img: new Image(), ok: false, failed: false, waiters: [] };
+    const settle = () => { const w = e.waiters.splice(0); w.forEach(f => f()); };
+    e.img.onload = () => { e.ok = true; settle(); };
+    e.img.onerror = () => { e.failed = true; settle(); };
+    e.img.src = url;
   }
+  if(!e.ok && !e.failed && onSettled) e.waiters.push(onSettled);
+  return e;
+}
+
+// Hotspot regions for an image. For simulated images the generator reports
+// where it actually drew each labelled structure (at the current screen
+// size), which overrides the static x/y in the JSON -- so hotspots always sit
+// on the structure they name.
+function resolveRegions(imgData){
+  const regions = (imgData && imgData.regions) || [];
+  const src = resolveImageSource(imgData.image);
+  if(src.kind !== 'procedural' || typeof Microscopy === 'undefined' || !currentOrg || !currentOrg.model) return regions;
+  const { w, h } = getImgLogicalSize();
+  const anchors = Microscopy.anchors(currentOrg.model.type, src.key.split(':').pop(), w, h);
+  if(!anchors) return regions;
+  return regions.map(r => anchors[r.label] ? Object.assign({}, r, anchors[r.label], { rot: 0 }) : r);
+}
+
+// Scale bar for the whole-organism view. Simulated images know their true
+// scale; a photo can supply `umPerPx` (µm per pixel of the photo file) in its
+// JSON entry. Hidden for the deeper zoom tiers.
+function updateScaleBar(imgData, tier, drawZoom){
+  const el = document.getElementById('img-scalebar');
+  if(!el) return;
+  const src = resolveImageSource(imgData.image);
+  let umPerPx = null;
+  if(tier.id === 'organism'){
+    if(src.kind === 'procedural' && typeof Microscopy !== 'undefined' && currentOrg && currentOrg.model){
+      const { w, h } = getImgLogicalSize();
+      umPerPx = Microscopy.umPerPx(currentOrg.model.type, src.key.split(':').pop(), w, h);
+    } else if(imgData.umPerPx && src.kind !== 'procedural'){
+      // `umPerPx` is per pixel of the photo file; the photo is stretched to
+      // fill the viewer, so convert to viewer pixels once it has loaded.
+      const e = getUrlImage(src.url), { w } = getImgLogicalSize();
+      if(e.ok && e.img.naturalWidth) umPerPx = imgData.umPerPx * e.img.naturalWidth / w;
+    }
+  }
+  if(!umPerPx){ el.style.display = 'none'; return; }
+  const pxPerUm = drawZoom / umPerPx;
+  const nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+  const um = nice.find(n => n * pxPerUm >= 70) || nice[nice.length - 1];
+  el.style.display = 'flex';
+  el.querySelector('.bar').style.width = Math.round(um * pxPerUm) + 'px';
+  el.querySelector('span').textContent = um >= 1000 ? (um / 1000) + ' mm' : um + ' µm';
+}
+
+function hotspotSetKey(tierId, imgData){
+  const { w, h } = getImgLogicalSize();
+  return [tierId, currentOrg ? currentOrg.id : '', imgData.id, Math.round(w), Math.round(h)].join('|');
 }
 
 function buildImgHotspots(imgData){
@@ -1423,7 +1532,7 @@ function buildImgHotspots(imgData){
   
   layer.innerHTML = '';
   layer.style.pointerEvents = 'none';
-  (imgData.regions || []).forEach((r, i) => {
+  resolveRegions(imgData).forEach((r, i) => {
     if(!r || !r.label || !r.color) return; // Skip invalid regions
     
     const el = document.createElement('div');
@@ -1450,7 +1559,7 @@ function buildImgHotspots(imgData){
       if(sidSubImg) sidSubImg.textContent = (imgData.label || 'Image') + ' · ' + (imgData.modality || 'microscopy');
       
       const tagsHtml = `<span class="tag blue">${imgData.type || 'image'}</span><span class="tag teal">${imgData.modality || 'light'}</span><span class="tag amber">${imgData.mag || '40×'}</span>`;
-      const videoBtn = imgData.video ? `<button class="video-btn" onclick='exploreDeeper(${JSON.stringify(r.label)}, ${JSON.stringify(`<p>${r.label} as seen via ${imgData.modality} microscopy (${imgData.mag}) of ${currentOrg?.name || 'organism'}.</p><p style="margin-top:10px">${imgData.desc || ''}</p>`)}, ${JSON.stringify(imgData.video)})'>▶ Watch related video</button>` : '';
+      const videoBtn = imgData.video ? `<button class="video-btn" onclick='exploreDeeper(${jsArg(r.label)}, ${jsArg(`<p>${r.label} as seen via ${imgData.modality} microscopy (${imgData.mag}) of ${currentOrg?.name || 'organism'}.</p><p style="margin-top:10px">${imgData.desc || ''}</p>`)}, ${jsArg(imgData.video)})'>▶ Watch related video</button>` : '';
       
       const zoomOutBtn = `<button class="deep-btn" style="background:#0066cc; margin-bottom:8px;" onclick='zoomOutFromHotspot()'>🔍 Zoom Out</button>`;
       
@@ -1460,8 +1569,9 @@ function buildImgHotspots(imgData){
         <div class="fact"><div class="fact-lbl">Technique</div><div class="fact-val">${imgData.modality || 'microscopy'} at ${imgData.mag || '40×'}</div></div>
         <div class="fact"><div class="fact-lbl">Image context</div><div class="fact-val">${imgData.desc || 'No description available'}</div></div>
         <div class="tags">${tagsHtml}</div>
+        ${imgProvenanceHtml(imgData)}
         ${videoBtn}
-        <button class="deep-btn" onclick='exploreDeeper(${JSON.stringify(r.label)}, ${JSON.stringify(`<p>${r.label} as seen via ${imgData.modality} microscopy (${imgData.mag}) of ${currentOrg?.name || 'organism'}.</p><p style="margin-top:10px">${imgData.desc || ''}</p><div class="tags" style="margin-top:12px">${tagsHtml}</div>`)})'>📘 Explore deeper</button>`;
+        <button class="deep-btn" onclick='exploreDeeper(${jsArg(r.label)}, ${jsArg(`<p>${r.label} as seen via ${imgData.modality} microscopy (${imgData.mag}) of ${currentOrg?.name || 'organism'}.</p><p style="margin-top:10px">${imgData.desc || ''}</p><div class="tags" style="margin-top:12px">${tagsHtml}</div>`)})'>📘 Explore deeper</button>`;
       
       // Draw structure highlight on the image
       drawStructureHighlight(r, imgData);
@@ -1820,6 +1930,7 @@ function redrawImgMain(){
   const viewer = document.getElementById('img-viewer');
   const mc = document.getElementById('img-main-canvas');
   const vr = viewer.getBoundingClientRect();
+  if(vr.width < 2 || vr.height < 2) return; // tab hidden (visitor switched away); redrawn on return
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   mc.width = Math.round(vr.width * dpr); mc.height = Math.round(vr.height * dpr);
   mc.style.width = vr.width + 'px'; mc.style.height = vr.height + 'px';
@@ -1847,7 +1958,15 @@ function redrawImgMain(){
     cx.restore();
   };
   if(src.kind === 'procedural') draw(getProceduralCanvas(src.key, mc.width, mc.height, tier));
-  else { const im = new Image(); im.onload = () => draw(im); im.src = src.url; }
+  else {
+    const e = getUrlImage(src.url, () => { if(currentView === 'imagery') redrawImgMain(); });
+    if(e.ok) draw(e.img);
+    else {
+      cx.fillStyle = '#0b0f16'; cx.fillRect(0, 0, mc.width, mc.height);
+      cx.fillStyle = 'rgba(255,255,255,.45)'; cx.font = `${15 * dpr}px sans-serif`; cx.textAlign = 'center';
+      cx.fillText(e.failed ? 'This image could not be loaded' : 'Loading image…', mc.width / 2, mc.height / 2);
+    }
+  }
   
   // Update hotspot layer transform to match canvas zoom/pan with same center point
   const hotspotLayer = document.getElementById('img-hotspot-layer');
@@ -1877,7 +1996,7 @@ function redrawImgMain(){
     // or image) -- not on every redraw, which happens many times per second during
     // a zoom/pan animation.
     const isPlant = currentOrg && currentOrg.id === 'ara';
-    const setKey = tier.id + '|' + (currentOrg ? currentOrg.id : '') + '|' + imgData.id;
+    const setKey = hotspotSetKey(tier.id, imgData);
     if(setKey !== currentHotspotSetKey){
       currentHotspotSetKey = setKey;
       if(activeImgHs !== null) activeImgHs = null;
@@ -1899,6 +2018,7 @@ function redrawImgMain(){
   updateGlowPosition();
 
   updateZoomBadge(tier);
+  updateScaleBar(imgData, tier, drawZoom);
 }
 
 function updateZoomBadge(tier){
@@ -2066,7 +2186,7 @@ function selectLcStage(id){
     <div class="fact"><div class="fact-lbl">Duration</div><div class="fact-val">${s.duration}</div></div>
     <div class="fact"><div class="fact-lbl">Stage details</div><div class="fact-val">${s.desc}</div></div>
     <div class="tags">${tags}</div>
-    <button class="deep-btn" onclick='exploreDeeper(${JSON.stringify(s.name)}, ${JSON.stringify(`<p style="margin-bottom:14px">${s.desc}</p><div class="tags">${tags}</div>`)})'>📘 Explore deeper</button>`;
+    <button class="deep-btn" onclick='exploreDeeper(${jsArg(s.name)}, ${jsArg(`<p style="margin-bottom:14px">${s.desc}</p><div class="tags">${tags}</div>`)})'>📘 Explore deeper</button>`;
 }
 
 /* ============================================================
@@ -2115,7 +2235,9 @@ function showWorkflow(id){
     const preview = document.createElement('div'); preview.className = 'wf-img-preview';
     const pc = document.createElement('canvas'); pc.width = 320; pc.height = 180;
     preview.appendChild(pc);
-    const vizFn = WorkflowDiagrams[step.viz] || WorkflowDiagrams.plasmid;
+    // Unknown diagram names fall back to a generic one (the old fallback,
+    // `.plasmid`, doesn't exist -- an unknown name crashed the whole tab).
+    const vizFn = WorkflowDiagrams[step.viz] || WorkflowDiagrams.analysis;
     vizFn(pc.getContext('2d'), 320, 180, wf.color);
     body.appendChild(text); body.appendChild(preview);
     div.appendChild(line); div.appendChild(num); div.appendChild(body);
@@ -2240,83 +2362,6 @@ function closeDataPanel() {
   const panel = document.getElementById('data-panel');
   panel.style.display = 'none';
 }
-
-/* LIFECYCLE/WORKFLOW VIEW */
-function initLifecycleView() {
-  const panel = document.getElementById('lifecycle-panel');
-  const org = currentOrg;
-  
-  let html = `<div style="padding:20px;color:#e0e6ff">
-    <h2 style="color:#4a9eff;margin-bottom:20px">${org.name} - Life Cycle</h2>`;
-  
-  if(org.id === 'ara') {
-    html += `
-    <div style="line-height:2;font-size:14px">
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Seed Germination (0-5 days)</strong>
-        <p>Seed absorbs water → Radicle emerges → Primary root forms</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Seedling Stage (1-2 weeks)</strong>
-        <p>Cotyledons emerge → True leaves develop → Root system expands</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Vegetative Growth (2-6 weeks)</strong>
-        <p>Rosette leaves form → ~20-40 leaves produced → Root hairs increase nutrient uptake</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Bolting (6-8 weeks)</strong>
-        <p>Inflorescence meristem activated → Stem elongates → Flowering begins</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Flowering (8-10 weeks)</strong>
-        <p>~200-500 flowers produced → Self-fertilization occurs → Siliques develop</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Seed Maturation (10-12 weeks)</strong>
-        <p>Seeds mature in siliques → ~5000-10000 seeds per plant → Senescence begins</p>
-      </div>
-    </div>`;
-  } else {
-    html += `
-    <div style="line-height:2;font-size:14px">
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Embryonic (0 hrs - 380 min)</strong>
-        <p>Cell divisions → Body axis formation → 302 neurons generated → 7000+ synapses established</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Larval Stage 1 (L1: 12 hrs)</strong>
-        <p>Growth by cell division → Pharynx feeding starts → Intestinal cells active (~35 cells)</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Larval Stage 2-4 (L2-L4: 24-48 hrs)</strong>
-        <p>Continued growth → Gonad develops (~1000 oocytes) → Vulva forms (6 cells)</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Adult Stage (48 hrs onward)</strong>
-        <p>Sexual maturity reached → Self-fertilization begins → ~300 progeny produced</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Reproductive Phase (3-4 days)</strong>
-        <p>Peak egg production → Intestine stores nutrients → Gonad maximally active</p>
-      </div>
-      <div style="margin-bottom:20px">
-        <strong style="color:#7ab8ff">Aging (4+ days)</strong>
-        <p>Reproduction declines → Lipid accumulation → Senescence begins (lifespan ~20 days)</p>
-      </div>
-    </div>`;
-  }
-  
-  html += `</div>`;
-  panel.innerHTML = html;
-}
-
-// Call when switching views
-const origSwitchView = window.switchView || (() => {});
-window.switchView = function(viewId) {
-  if(viewId === 'lifecycle') initLifecycleView();
-  origSwitchView(viewId);
-};
 
 /* WORKFLOW STEP VISUALIZATIONS */
 const WorkflowDiagrams = {

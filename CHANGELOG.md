@@ -1,3 +1,55 @@
+## v45 — December 7, 2026
+
+### New: realistic simulated microscopy (`microscopy.js`)
+The Imagery tab's organism images were flat drawings. They are now made
+by a small simulated microscope: each scene is built as a specimen from
+real anatomy (worm: pharynx, intestine, gonad, eggs, vulva; root: cap and
+columella, meristem, elongation and maturation zones, root hairs, vascular
+tissue) and then rendered the way each technique actually sees it:
+- **DIC**: relief shading from the specimen's optical thickness.
+- **Fluorescence** (GFP, BODIPY, DAPI, PI): glow, soft saturation,
+  out-of-focus blur and camera noise.
+- **TEM**: electron density with grain. Membranes, mitochondria,
+  microvilli, vacuoles and nuclei are drawn at ultrastructure scale.
+
+Other details:
+- Images are seeded, so each one looks the same every time.
+- Hotspots are placed on where the structures were actually drawn.
+- A scale bar (µm) shows on every organism image and updates on zoom.
+- Every image is labelled "Simulated image" in the side panel.
+
+### New: real photos can replace any image
+Set an imagery entry's `image` to a photo URL, plus optional `credit`
+(shown in the panel) and `umPerPx` (µm per photo pixel, for the scale
+bar). See the README.
+
+### Fixed
+- Untrusted text in `onclick` handlers is now escaped (`jsArg`,
+  `escapeHtml`).
+- Tapping the 3D view after a drag no longer deselects, and no longer
+  starts a duplicate render loop.
+- 3D highlight: restores each material's original glow and opacity, glows
+  in the hotspot's colour, and fades the body when an inner organ is
+  selected.
+- 3D hotspot labels no longer freeze halfway through easing.
+- Textures are now disposed when the 3D, Deep Zoom and Life Cycle scenes
+  are rebuilt, which fixes a memory leak on a kiosk that runs all day.
+- Mutant toggle re-applies the current highlight and refreshes Deep Zoom.
+- Life Cycle: large frame gaps no longer cause a jump; frame rate capped
+  at about 30fps; leaves keep their shape; the plant grows up from the
+  soil; empty-stage caption is handled.
+- Deep Zoom: two-finger to one-finger touch hand-off works; changing the
+  organism resets the sidebar.
+- Imagery: the first image's description no longer gets replaced by a
+  placeholder; photos are cached and show a loading or error message; the
+  viewer redraws on window resize.
+- Workflow diagram fallback pointed at a section that did not exist.
+- Corrected image captions and magnifications. The root TEM vacuole is
+  pale (electron-lucent), not dark, and the whole-organism views are 10×.
+- The Three.js CDN fallback is pinned to the bundled version (r160).
+- Version shown in the top bar now comes from one constant
+  (`APP_VERSION`).
+
 ## v39 — July 29, 2026
 
 ### Fixed: several visible Deep Zoom structures had no hotspot

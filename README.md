@@ -26,10 +26,9 @@ browser/kiosk app at wherever this folder is hosted.
 
 ## Requirements
 
-- Internet connection on first load (to fetch Three.js from a CDN for the 3D
-  view). If the board will run on a locked-down/offline network, download
-  https://cdnjs.cloudflare.com/ajax/libs/three.js/128/three.min.js once and
-  change the `<script src="...">` tag in index.html to a local path instead.
+- No internet needed: Three.js r160 is bundled as `three.min.js` next to
+  `index.html`. Only if that file is missing does the page fall back to the
+  same version (0.160.0) on the jsDelivr CDN.
 - Modern browser with WebGL support for the 3D Anatomy tab. If WebGL/Three.js
   fails to load for any reason, the app automatically falls back to the
   Microscopy & Imagery tab, which works with no 3D dependency at all.
@@ -37,9 +36,11 @@ browser/kiosk app at wherever this folder is hosted.
 ## File structure
 
 ```
-index.html        – page shell, loads Three.js + organisms.js + app.js + deepzoom.js + timelapse.js
+index.html        – page shell, loads Three.js + microscopy.js + organisms.js + app.js + deepzoom.js + timelapse.js
+three.min.js      – bundled Three.js r160
 styles.css        – all styling (dark kiosk theme, 1920x1080 tuned)
-organisms.js       – JSON data loader + procedural microscopy image generators
+microscopy.js      – simulated microscope: draws each organism as a specimen and renders it as DIC, fluorescence or TEM
+organisms.js       – JSON data loader + procedural images for the deeper zoom tiers
 app.js            – all app logic: 3D engine, imagery viewer, life cycle, workflows
 deepzoom.js        – Deep Zoom tab: continuous 3D LOD, organism → DNA
 timelapse.js       – Life Cycle tab: looping 3D growth time-lapse animation
@@ -68,10 +69,16 @@ a matching `build____Model()` function and wire it into `loadOrgInto3D()`.
   They're built from code (tapered tube geometry, procedural cuticle texture
   for the worm, extruded leaf shapes for the plant) — built for a clean
   educational silhouette, not photographic realism.
-- **Imagery is procedurally generated artwork standing in for real micrographs**,
-  not real photography. Each image's `image` field in the JSON files
-  (e.g. `"procedural:dic"`) can be swapped for a real photo URL/path — the
-  viewer will draw it directly instead, no other code changes needed.
+- **Imagery is simulated, not real photography.** `microscopy.js` builds each
+  specimen from real anatomy and renders it the way the technique would
+  (DIC relief, fluorescence glow and noise, TEM density). The viewer labels
+  these "Simulated image". To use a real micrograph instead, set the image's
+  fields in the JSON:
+  - `image` – a photo URL or path (instead of e.g. `"procedural:dic"`)
+  - `credit` – shown under the description, e.g. `"WormAtlas, CC BY-NC"`
+  - `umPerPx` – optional µm per pixel of the photo file, to show a scale bar
+  - each region's `x`/`y`/`rx`/`ry` (0–1 fractions of the image) so the
+    hotspots land on the right structures
 - **Video fields are wired up but unpopulated** — the `video` field per image
   in the JSON accepts an embeddable video URL (YouTube embed, mp4, etc.) and
   the UI will show a "Watch related video" button automatically; none of the

@@ -15,7 +15,7 @@
       <div class="logo-badge">🧬</div>
       <div>
         <div class="topbar-title">Model Organism Explorer</div>
-        <div class="topbar-sub" id="topbar-sub">Loading organism data… · v44</div>
+        <div class="topbar-sub" id="topbar-sub">Loading organism data…</div>
       </div>
     </div>
     <div class="topbar-right">
@@ -88,6 +88,7 @@
             <div class="ctrl-btn" onclick="imgReset()" title="Reset">⟲</div>
           </div>
           <div class="img-zoom-badge" id="img-zoom-badge">100%</div>
+          <div class="img-scalebar" id="img-scalebar" style="display:none"><div class="bar"></div><span></span></div>
         </div>
         <div class="img-thumb-strip" id="img-thumb-strip"></div>
       </div>
@@ -254,18 +255,17 @@
     setTimeout(() => document.getElementById('intro-screen').style.display = 'none', 600);
   }
 </script>
-<script src="three.min.js" onerror="loadThreeFromCDN()"></script>
+<script src="three.min.js"></script>
 <script>
-function loadThreeFromCDN(){
-  if(typeof THREE !== 'undefined') return; // Already loaded
-  var s = document.createElement('script');
-  s.src = 'https://cdn.jsdelivr.net/npm/three@latest/build/three.min.js';
-  s.onerror = function(){
-    console.error('Three.js could not be loaded. 3D view will be unavailable.');
-  };
-  document.head.appendChild(s);
-}
+  // Fallback if the bundled three.min.js is missing: load the SAME release (r160)
+  // from a CDN. Pinned on purpose -- `three@latest` no longer ships a
+  // build/three.min.js at all, so an unpinned fallback could never work.
+  // document.write keeps this synchronous, so THREE exists before app.js runs.
+  if(typeof THREE === 'undefined'){
+    document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"><\/script>');
+  }
 </script>
+<script src="microscopy.js"></script>
 <script src="organisms.js"></script>
 <script src="app.js"></script>
 <script src="deepzoom.js"></script>

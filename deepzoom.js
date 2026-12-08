@@ -179,6 +179,7 @@ function dzWireControls(){
   el.addEventListener('touchstart', e => {
     if(e.touches.length === 1){ dzDragging = true; dzLastX = e.touches[0].clientX; dzLastY = e.touches[0].clientY; }
     else if(e.touches.length === 2){
+      dzDragging = false; // second finger down: it's a pinch now, stop orbiting
       const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
       dzPinchDist = Math.sqrt(dx*dx + dy*dy);
     }
@@ -198,7 +199,13 @@ function dzWireControls(){
       dzRequestRender();
     }
   }, { passive: true });
-  el.addEventListener('touchend', () => dzDragging = false, { passive: true });
+  // When one finger of a pinch lifts, hand orbiting straight to the finger
+  // that's still down (previously orbit stayed off until every finger lifted
+  // and the visitor touched again).
+  el.addEventListener('touchend', e => {
+    if(e.touches.length === 1){ dzDragging = true; dzLastX = e.touches[0].clientX; dzLastY = e.touches[0].clientY; }
+    else dzDragging = false;
+  }, { passive: true });
 
   window.addEventListener('resize', dzResize);
 }
@@ -226,15 +233,7 @@ function dzEnsureAnimating(){
    GEOMETRY BUILDERS — one THREE.Group per tier, built once per
    (organism, isPlant, tier) and cached.
    ============================================================ */
-function dzDisposeGroup(group){
-  group.traverse(obj => {
-    if(obj.geometry) obj.geometry.dispose();
-    if(obj.material){
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      mats.forEach(m => m.dispose());
-    }
-  });
-}
+function dzDisposeGroup(group){ disposeObject3D(group); } // also frees textures (see app.js)
 function dzClearCache(){
   Object.values(dzTierCache).forEach(entry => { if(entry.group.parent) dzScene.remove(entry.group); dzDisposeGroup(entry.group); });
   dzTierCache = {};
@@ -768,7 +767,13 @@ function dzOnOrgChanged(){
   dzActiveHsKey = null;
   dzPartsListTierId = null; // force rebuild -- same tier id, but a different organism's hotspots
   if(dzDom.partsList) dzDom.partsList.innerHTML = '';
+  // Clear the previous organism's fact from the sidebar.
+  const t = document.getElementById('sid-title-dz'), sub = document.getElementById('sid-sub-dz'), b = document.getElementById('sid-body-dz');
+  if(t) t.textContent = 'Select a structure';
+  if(sub) sub.textContent = 'Zoom in, then tap a hotspot';
+  if(b) b.innerHTML = '<div class="sid-empty"><div class="big-icon">🌀</div>Scroll, pinch, or use the ＋/－ buttons to dive from the whole organism down to DNA. Tap any labeled point along the way.</div>';
   if(currentView === 'deepzoom') dzBuildHotspotDom();
+  if(typeof dzRequestRender === 'function') dzRequestRender();
 }
 
 function dzOnEnterView(){

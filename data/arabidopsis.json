@@ -243,7 +243,7 @@
       "label": "Root DIC",
       "type": "brightfield",
       "modality": "DIC",
-      "mag": "40\u00d7",
+      "mag": "10×",
       "desc": "Differential Interference Contrast imaging of Arabidopsis root showing cell zones: root cap, meristematic, elongation, maturation zones with root hairs.",
       "image": "procedural:dic",
       "video": null,
@@ -301,7 +301,7 @@
       "type": "fluorescence",
       "modality": "GFP",
       "mag": "63\u00d7",
-      "desc": "Green Fluorescent Protein (GFP) expression in root epidermis. Bright green fluorescent puncta indicate GFP-tagged protein localization.",
+      "desc": "Surface view of root epidermal cells expressing a GFP-tagged protein (green puncta). Propidium iodide outlines the cell walls in magenta; expression level varies from cell to cell.",
       "image": "procedural:gfp",
       "video": null,
       "regions": [
@@ -330,8 +330,8 @@
       "label": "Root BODIPY",
       "type": "fluorescence",
       "modality": "BODIPY",
-      "mag": "63\u00d7",
-      "desc": "BODIPY lipid staining shows bright yellow lipid droplets concentrated in root cap cells. Blue nuclei indicate DAPI nuclear stain.",
+      "mag": "20×",
+      "desc": "Optical section of the root tip. BODIPY marks lipid droplets (green-yellow), which are most abundant in the root cap. DAPI stains the nuclei blue; out-of-focus structures appear soft.",
       "image": "procedural:bodipy",
       "video": null,
       "regions": [
@@ -361,7 +361,7 @@
       "type": "electron microscopy",
       "modality": "EM",
       "mag": "5000\u00d7",
-      "desc": "Transmission Electron Microscopy of root cell showing bright cell walls, dark central vacuole, and scattered mitochondria - cellular ultrastructure.",
+      "desc": "Transmission electron micrograph of a root cortical cell. A large, pale (electron-lucent) central vacuole pushes the cytoplasm, nucleus, mitochondria and starch-filled amyloplasts into a thin layer against the cell wall.",
       "image": "procedural:em",
       "video": null,
       "regions": [
