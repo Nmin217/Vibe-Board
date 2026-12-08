@@ -286,6 +286,17 @@ canvas#gl-canvas{display:block;width:100%;height:100%;touch-action:none}
   border:1px solid rgba(255,255,255,.13);border-radius:8px;padding:5px 12px;
   font-size:12.5px;color:rgba(255,255,255,.6);pointer-events:none;
 }
+/* Scale bar (bottom-right of the image), like a real micrograph's */
+.img-scalebar{
+  position:absolute;bottom:20px;right:20px;z-index:5;pointer-events:none;
+  display:flex;flex-direction:column;align-items:center;gap:4px;
+  font-size:12px;font-weight:600;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.9);
+}
+.img-scalebar .bar{height:5px;background:#fff;border-radius:1px;box-shadow:0 1px 4px rgba(0,0,0,.7)}
+.img-provenance{
+  font-size:11.5px;line-height:1.5;color:var(--text-2);
+  border-left:2px solid rgba(255,255,255,.18);padding:2px 0 2px 10px;margin:4px 0 12px;
+}
 .img-loading{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
   background:var(--bg-canvas);z-index:4;transition:opacity .3s;

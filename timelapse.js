@@ -27,7 +27,9 @@ let tlPlaying = false;
 let tlPauseAtStage = true; // default: play until the next stage boundary, then auto-pause there
 let tlSpeed = 1;          // cycles 0.5 / 1 / 2
 const TL_LOOP_SECONDS = 22; // time for one full life-cycle loop at 1x
+const TL_SOIL_Y = -1.15;    // matches soil.position.y in buildPlantModel (app.js)
 let tlLastFrameTime = 0;
+let tlLastRenderTime = 0;
 let tlOrbitTheta = 0.6;
 let tlDragging = false, tlLastX = 0;
 let tlCache = {}; // orgId -> { group, parts, stageCount }
@@ -182,12 +184,7 @@ function tlEnsureAnimating(){
 /* ============================================================
    BUILDERS — every visual part built once per organism, cached.
    ============================================================ */
-function tlDisposeGroup(group){
-  group.traverse(obj => {
-    if(obj.geometry) obj.geometry.dispose();
-    if(obj.material){ (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => m.dispose()); }
-  });
-}
+function tlDisposeGroup(group){ disposeObject3D(group); } // also frees textures (see app.js)
 function tlClearCache(){
   Object.values(tlCache).forEach(entry => { if(entry.group.parent) tlScene.remove(entry.group); tlDisposeGroup(entry.group); });
   tlCache = {};
@@ -309,6 +306,7 @@ function tlOnEnterView(){
     return;
   }
   if(tlDom.loadBadge) tlDom.loadBadge.style.display = 'none';
+  tlLastFrameTime = 0; // don't count the time spent on other tabs as playback
   tlResize();
   // Auto-play once, the very first time this tab is ever opened, so it's
   // immediately obvious the animation moves rather than requiring a click
@@ -370,12 +368,19 @@ function tlUpdate(progress){
     const s = tlLerpKeyframes(entry.sizeKeys, progress);
     entry.group.scale.setScalar(s);
     // senescence: gently desaturate/dull the body color rather than shrink it
+    // The body texture already carries the organism's green, so darken from
+    // white (= the texture's own colour) rather than tinting with org.color,
+    // which coloured it twice and made the worm darker than in 3D Anatomy.
     const senesceT = tlSmoothstep(0.83, 1.0, progress);
-    if(entry.bodyMat) entry.bodyMat.color.setHex(tlShade(currentOrg.color || '#88B040', -senesceT * 60));
+    if(entry.bodyMat) entry.bodyMat.color.setHex(tlShade('#ffffff', -senesceT * 60));
   }
   if(entry.heightKeys){ // plant: non-uniform vertical growth (stem/root stretch upward)
-    const h = tlLerpKeyframes(entry.heightKeys, progress);
-    entry.group.scale.set(1, Math.max(0.05, h), 1);
+    const h = Math.max(0.05, tlLerpKeyframes(entry.heightKeys, progress));
+    entry.group.scale.set(1, h, 1);
+    // Scaling happens about y=0, which used to slide the soil (y=-1.15) up
+    // and down during the animation. Shift the group so the soil line stays
+    // put and the plant grows up out of it instead.
+    entry.group.position.y = TL_SOIL_Y * (1 - h);
   }
 
   entry.parts.forEach(part => {
@@ -383,7 +388,11 @@ function tlUpdate(progress){
     const objs = part.objs || [part.obj];
     objs.forEach(obj => {
       if(!obj) return;
-      obj.scale.setScalar(g.scale);
+      // Multiply onto the part's own designed scale (e.g. leaves are built at
+      // 1.0/1.1/1.2) instead of overwriting it, so the grown rosette keeps
+      // its natural size variation.
+      if(!obj.userData.tlBaseScale) obj.userData.tlBaseScale = obj.scale.clone();
+      obj.scale.copy(obj.userData.tlBaseScale).multiplyScalar(g.scale);
       if(obj.material){ obj.material.opacity = g.opacity; obj.material.transparent = true; }
       else if(obj.traverse){ obj.traverse(o => { if(o.material){ o.material.opacity = g.opacity; o.material.transparent = true; } }); }
     });
@@ -406,7 +415,12 @@ function tlUpdate(progress){
     const stage = (currentOrg.lifecycle || []).find(s => s.id === stageId);
     if(stage){
       if(tlDom.stageBadge) tlDom.stageBadge.textContent = stage.name;
-      if(tlDom.caption) tlDom.caption.innerHTML = `<strong>${stage.name}</strong> (${stage.duration}) — ${stage.desc}`;
+      if(tlDom.caption) tlDom.caption.innerHTML = `<strong>${escapeHtml(stage.name)}</strong> (${escapeHtml(stage.duration)}) — ${escapeHtml(stage.desc)}`;
+    } else {
+      // e.g. an organism added via "Add organism" has no life-cycle data --
+      // don't leave the previous organism's caption on screen.
+      if(tlDom.stageBadge) tlDom.stageBadge.textContent = '—';
+      if(tlDom.caption) tlDom.caption.textContent = 'No life-cycle data for this organism yet.';
     }
     if(isRealTransition && tlPauseAtStage && tlPlaying){
       tlPlaying = false;
@@ -427,9 +441,11 @@ function tlAnimate(now){
   if(!currentOrg){ tlAnimId = requestAnimationFrame(tlAnimate); return; }
 
   if(tlPlaying){
-    const dt = tlLastFrameTime ? (now - tlLastFrameTime) / 1000 : 0;
-    tlProgress += (dt * tlSpeed) / TL_LOOP_SECONDS;
-    if(tlProgress >= 1) tlProgress -= 1; // loop
+    // Clamp the step: after time away from the tab (or a stalled frame) the
+    // raw gap could be many seconds, which used to fling progress past 1 and
+    // skip whole stages in one jump.
+    const dt = tlLastFrameTime ? Math.min(0.1, (now - tlLastFrameTime) / 1000) : 0;
+    tlProgress = (tlProgress + (dt * tlSpeed) / TL_LOOP_SECONDS) % 1; // loop
     tlRenderNeeded = true;
   }
   tlLastFrameTime = now;
@@ -439,7 +455,9 @@ function tlAnimate(now){
   // progress math live (cheap) so switching back is instant, without
   // paying for a render nobody can see.
   const lcVisible = (typeof lcSubView === 'undefined' || lcSubView === 'timelapse');
-  if((tlRenderNeeded || tlDragging || tlPlaying) && lcVisible){
+  // ~30fps cap, matching the other 3D tabs (growth is slow; 60fps buys nothing).
+  if((tlRenderNeeded || tlDragging || tlPlaying) && lcVisible && now - tlLastRenderTime >= 1000 / 30){
+    tlLastRenderTime = now;
     if(tlWireControls._updateCam) tlWireControls._updateCam();
     tlUpdate(tlProgress);
     tlRenderer.render(tlScene, tlCamera);

@@ -179,6 +179,7 @@ function dzWireControls(){
   el.addEventListener('touchstart', e => {
     if(e.touches.length === 1){ dzDragging = true; dzLastX = e.touches[0].clientX; dzLastY = e.touches[0].clientY; }
     else if(e.touches.length === 2){
+      dzDragging = false; // second finger down: it's a pinch now, stop orbiting
       const dx = e.touches[0].clientX - e.touches[1].clientX, dy = e.touches[0].clientY - e.touches[1].clientY;
       dzPinchDist = Math.sqrt(dx*dx + dy*dy);
     }
@@ -198,7 +199,37 @@ function dzWireControls(){
       dzRequestRender();
     }
   }, { passive: true });
-  el.addEventListener('touchend', () => dzDragging = false, { passive: true });
+  // When one finger of a pinch lifts, hand orbiting straight to the finger
+  // that's still down (previously orbit stayed off until every finger lifted
+  // and the visitor touched again).
+  el.addEventListener('touchend', e => {
+    if(e.touches.length === 1){ dzDragging = true; dzLastX = e.touches[0].clientX; dzLastY = e.touches[0].clientY; }
+    else dzDragging = false;
+  }, { passive: true });
+
+  // Tap/click (not a drag) selects whatever is under the pointer.
+  let downX = 0, downY = 0, downPointers = 0, multiTouch = false;
+  el.addEventListener('pointerdown', e => {
+    downPointers++;
+    if(downPointers > 1) multiTouch = true;
+    if(downPointers === 1){ downX = e.clientX; downY = e.clientY; multiTouch = false; }
+  });
+  el.addEventListener('pointerup', e => {
+    downPointers = Math.max(0, downPointers - 1);
+    if(multiTouch || Math.hypot(e.clientX - downX, e.clientY - downY) > 6) return;
+    const pick = dzHotspotAt(e.clientX, e.clientY);
+    if(pick) dzSelectHotspot(pick.tierId, pick.hs.id);
+  });
+  el.addEventListener('pointercancel', () => { downPointers = 0; });
+  // Pointer cursor over anything selectable (throttled; mouse only).
+  let hoverT = 0;
+  el.addEventListener('pointermove', e => {
+    if(e.pointerType !== 'mouse' || dzDragging) return;
+    const now = performance.now();
+    if(now - hoverT < 80) return;
+    hoverT = now;
+    el.style.cursor = dzHotspotAt(e.clientX, e.clientY) ? 'pointer' : '';
+  });
 
   window.addEventListener('resize', dzResize);
 }
@@ -226,15 +257,7 @@ function dzEnsureAnimating(){
    GEOMETRY BUILDERS — one THREE.Group per tier, built once per
    (organism, isPlant, tier) and cached.
    ============================================================ */
-function dzDisposeGroup(group){
-  group.traverse(obj => {
-    if(obj.geometry) obj.geometry.dispose();
-    if(obj.material){
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      mats.forEach(m => m.dispose());
-    }
-  });
-}
+function dzDisposeGroup(group){ disposeObject3D(group); } // also frees textures (see app.js)
 function dzClearCache(){
   Object.values(dzTierCache).forEach(entry => { if(entry.group.parent) dzScene.remove(entry.group); dzDisposeGroup(entry.group); });
   dzTierCache = {};
@@ -428,6 +451,7 @@ function dzBuildTissueTier(isPlant, color){
   const hotspots = [];
   const n = 4, spacing = 0.42;
   let wallHotspotSet = false, nucleusHotspotSet = false;
+  const allCells = [], allNuclei = []; // a pick lights up every cell, not just the one the label sits on
   for(let i = 0; i < n; i++){
     for(let j = 0; j < n; j++){
       const x = (i - (n-1)/2) * spacing, y = (j - (n-1)/2) * spacing;
@@ -442,20 +466,22 @@ function dzBuildTissueTier(isPlant, color){
       }
       cellMesh.position.set(x, y, z);
       group.add(cellMesh);
+      allCells.push(cellMesh);
       const nucleus = new THREE.Mesh(dzOrganicGeometry(spacing*0.16, 2, 0.1, i*2.2+j*4.4), dzMakeMat(0x7f9cff, 0.95, { emissive: 0x2a3a8f, emissiveIntensity: 0.35, roughness: 0.35, clearcoat: 0.4 }));
       nucleus.position.set(x + spacing*0.05, y - spacing*0.04, z + 0.05);
       group.add(nucleus);
+      allNuclei.push(nucleus);
       if(i === 1 && j === 2 && !wallHotspotSet){
         wallHotspotSet = true;
         hotspots.push({ id:'wall', label: isPlant ? 'Cell wall' : 'Cell membrane', color:'#ffcf5c',
-          localPos:[x + spacing*0.4, y, z+0.1], mesh: cellMesh,
+          localPos:[x + spacing*0.4, y, z+0.1], mesh: allCells,
           fact: isPlant
-            ? "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton, paper, and celery crunchy. It's also why a tree doesn't need a skeleton to stand 300 feet tall."
+            ? "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton and paper. Stiffened with lignin in wood, it lets a tree stand 300 feet tall without a skeleton."
             : "Unlike a plant cell, this one has no rigid wall — just a flexible membrane. That's exactly why animal cells (and this worm's) can squish, change shape, and even crawl." });
       }
       if(i === 2 && j === 1 && !nucleusHotspotSet){
         nucleusHotspotSet = true;
-        hotspots.push({ id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[x + spacing*0.05, y - spacing*0.04, z+0.15], mesh: nucleus,
+        hotspots.push({ id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[x + spacing*0.05, y - spacing*0.04, z+0.15], mesh: allNuclei,
           fact:"Every cell you can see here is carrying a full copy of the genome — the complete instruction manual for building the whole organism, packed into something a few thousandths of a millimeter wide." });
       }
     }
@@ -501,11 +527,13 @@ function dzBuildCellTier(isPlant, color){
   }
   const hotspots = [
     { id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[0.05,-0.02,0.44], mesh: nucleus,
-      fact:"If you uncoiled the DNA packed into just this one nucleus, it would stretch about 2 meters — roughly a thousand times longer than the cell itself." },
+      fact: isPlant
+        ? "Uncoiled, the DNA in this nucleus (two copies of the 135-million-letter genome) would stretch about 9 cm — thousands of times longer than the cell itself."
+        : "Uncoiled, the DNA in a single copy of the worm's genome would stretch about 3 cm (about 7 cm for both sets) — thousands of times wider than the cell. A human nucleus holds about 2 m." },
     { id:'membrane', label: isPlant ? 'Cell wall' : 'Cell membrane', color:'#ffcf5c', localPos:[0.6,0.55,0.2], mesh: membrane,
       fact: isPlant
         ? "Plant cells build their own rigid armor out of cellulose, giving them that characteristic rectangular, tightly-packed look under a microscope."
-        : "A cell membrane is only about 2 nanometers thick. Stack 30,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." },
+        : "A cell membrane is only about 5–10 nanometers thick. Stack 10,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." },
     { id:'mitochondria', label:'Mitochondria', color:'#e8a830', localPos:[0.45, 0, -0.1], mesh: mitochondria,
       fact:"Mitochondria are the cell's power plants — they convert nutrients into ATP, the energy currency nearly every process in the cell runs on." },
     { id:'nucleolus', label:'Nucleolus', color:'#ffd23c', localPos:[0.13, 0.03, 0.28], mesh: nucleolus,
@@ -570,10 +598,10 @@ function dzBuildOrganelleTier(color){
   }
 
   const hotspots = [
-    { id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[-0.35, 0.65, 0.2], mesh: nucleus,
+    { id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[-0.35, 0.65, 0.2], mesh: [nucleus, envelope],
       fact:"The nucleus is often called the cell's control center, but it doesn't send instructions out directly — it ships out RNA copies of genes, like sending photocopies instead of the original blueprint." },
     { id:'er', label:'Endoplasmic reticulum', color:'#ffb37a', localPos:[0.3, 0.35, 0.1], mesh: erSheets,
-      fact:"The ER is basically the cell's factory floor — roughly a third of all the proteins your body makes get built and folded here before heading anywhere else." },
+      fact:"The ER is the cell's factory floor — about a third of all the kinds of protein a cell makes are threaded into it as they're built, to be folded and sent onward." },
     { id:'golgi', label:'Golgi apparatus', color:'#8ee6c0', localPos:[0.55, -0.2, 0.2], mesh: golgiArcs,
       fact:"The Golgi apparatus works like a post office: it takes proteins fresh from the ER, packages them, and addresses each one for delivery to exactly the right destination in (or outside of) the cell." },
     { id:'mitochondria', label:'Mitochondria', color:'#e8a830', localPos:[Math.cos(0)*0.75 - 0.1, Math.sin(0)*0.65 - 0.15, -0.2], mesh: mitochondria,
@@ -619,9 +647,9 @@ function dzBuildNucleusTier(){
   }
   const hotspots = [
     { id:'envelope', label:'Nuclear envelope', color:'#7f9cff', localPos:[0.85, 0, 0], mesh:[envelope, innerMembrane],
-      fact:"The nuclear envelope is dotted with thousands of tiny pores — wide enough to let RNA and small proteins pass through, but tight enough to keep the DNA safely locked inside." },
+      fact:"The nuclear envelope is dotted with hundreds to thousands of tiny pores — wide enough to let RNA and small proteins pass through, but tight enough to keep the DNA safely locked inside." },
     { id:'nucleolus', label:'Nucleolus', color:'#ffd23c', localPos:[0.2, -0.1, 0.47], mesh: nucleolus,
-      fact:"The nucleolus isn't wrapped in its own membrane at all — it's just a dense clump of proteins and RNA that forms wherever the cell is busy manufacturing ribosomes." },
+      fact:"The nucleolus isn't wrapped in its own membrane at all — it's a dense clump of proteins and RNA that forms around the genes for ribosomal RNA, where the cell builds its ribosomes." },
     { id:'chromatin', label:'Chromatin', color:'#c0a8f0', localPos:[chromatinHotspotPos.x, chromatinHotspotPos.y, chromatinHotspotPos.z], mesh: chromatinStrands,
       fact:"Chromatin is DNA in its everyday, loosely-spooled working form. It only coils up tight into the classic X-shaped chromosome you'd recognize right before a cell divides." }
   ];
@@ -634,7 +662,7 @@ function dzBuildChromosomeTier(){
   const armLen = 0.75, thick = 0.15, segCount = 7;
   const dirs = [[-0.55,0.83],[-0.83,-0.55],[0.55,-0.83],[0.83,0.55]];
   const bandColors = [0xe8b8e6, 0x7a3f7e]; // true 2-tone alternating banding (real G-banding is light/dark, not multi-hued)
-  let firstArmSegments = [];
+  const armMeshes = []; // every arm segment and tip, so a pick lights the whole chromosome's arms
   dirs.forEach(([dx,dy], armIdx) => {
     for(let s = 0; s < segCount; s++){
       const t0 = s / segCount, t1 = (s + 1) / segCount;
@@ -648,20 +676,26 @@ function dzBuildChromosomeTier(){
       seg.position.copy(p0).lerp(p1, 0.5);
       seg.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), p1.clone().sub(p0).normalize());
       group.add(seg);
-      if(armIdx === 0) firstArmSegments.push(seg);
+      armMeshes.push(seg);
     }
     // Rounded tip cap
     const tip = new THREE.Mesh(new THREE.SphereGeometry(thick*0.38, 10, 10), dzMakeMat(bandColors[bandColors.length-1], 1, { roughness: 0.35, clearcoat: 0.5 }));
     tip.position.set(dx*armLen, dy*armLen, 0);
     group.add(tip);
+    armMeshes.push(tip);
   });
   const centromere = new THREE.Mesh(new THREE.SphereGeometry(thick*0.62, 16, 16), dzMakeMat(0xff9dbc, 1, { emissive: 0x8a2f5f, emissiveIntensity: 0.35, roughness: 0.3, clearcoat: 0.55 }));
   group.add(centromere);
+  // Worm chromosomes are holocentric (no single centromere), so the worm gets
+  // its own facts for the same textbook X-shaped model.
+  const isPlant = typeof currentOrg !== 'undefined' && currentOrg && currentOrg.model && currentOrg.model.type === 'plant';
   const hotspots = [
-    { id:'centromere', label:'Centromere', color:'#ff9dbc', localPos:[0,0,thick*0.6], mesh: centromere,
-      fact:"Right before a cell divides, each chromosome's two identical copies stay zipped together at the centromere — then get yanked apart to opposite ends of the cell in a matter of minutes." },
-    { id:'band', label:'Chromosome band', color:'#8a4f86', localPos:[dirs[0][0]*armLen*0.6, dirs[0][1]*armLen*0.6, 0], mesh: firstArmSegments,
-      fact:"The banded pattern on a chromosome isn't decorative — it reflects real differences in how tightly the DNA is packed, and scientists use these exact bands to identify which chromosome is which under a microscope." }
+    { id:'centromere', label: isPlant ? 'Centromere' : 'Sister chromatids', color:'#ff9dbc', localPos:[0,0,thick*0.6], mesh: centromere,
+      fact: isPlant
+        ? "Right before a cell divides, each chromosome's two identical copies stay zipped together at the centromere — then get yanked apart to opposite ends of the cell in a matter of minutes. Arabidopsis has 10 chromosomes (2n = 10)."
+        : "This is the textbook X shape. Real worm chromosomes have no single centromere: spindle fibres grab them along their whole length (they're 'holocentric'). The worm has 12 chromosomes (2n = 12)." },
+    { id:'band', label:'Chromosome arms', color:'#8a4f86', localPos:[dirs[0][0]*armLen*0.6, dirs[0][1]*armLen*0.6, 0], mesh: armMeshes,
+      fact:"Human chromosomes are told apart by stripy stained bands, but worm and Arabidopsis chromosomes are too tiny — scientists identify them with glowing DNA probes (FISH) instead." }
   ];
   return { group, hotspots };
 }
@@ -687,7 +721,7 @@ function dzBuildDnaTier(){
   });
   const rungCount = 22;
   const emissiveMap = { A:0x1a6a3a, T:0x8a2a2a, G:0x1a4a8a, C:0x8a6a00 };
-  let firstRungMeshes = [];
+  const rungMeshes = []; // every base pair, not just the first rung
   for(let i = 0; i < rungCount; i++){
     const y = -h/2 + (i/rungCount)*h;
     const ang = (i/rungCount) * Math.PI * 2 * turns;
@@ -701,14 +735,14 @@ function dzBuildDnaTier(){
       rung.position.copy(p1).lerp(p2, 0.5);
       rung.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), p2.clone().sub(p1).normalize());
       group.add(rung);
-      if(i === 0) firstRungMeshes.push(rung);
+      rungMeshes.push(rung);
     });
   }
   const hotspots = [
-    { id:'basepair', label:'Base pair', color:'#3ddc73', localPos:[0, 0.1, amplitude], mesh: firstRungMeshes,
-      fact:"There are only 4 letters in the DNA alphabet — A, T, G, and C — yet their ordering across ~3 billion positions in the human genome is enough to spell out an entire person." },
-    { id:'backbone', label:'Sugar-phosphate backbone', color:'#4d9eff', localPos:[amplitude, 0.6, 0], mesh: strands[0],
-      fact:"The twisting 'rails' of the double helix are made of alternating sugar and phosphate molecules. The helix completes one full twist roughly every 10 base pairs." }
+    { id:'basepair', label:'Base pair', color:'#3ddc73', localPos:[0, 0.1, amplitude], mesh: rungMeshes,
+      fact:"There are only 4 letters in the DNA alphabet — A, T, G, and C — yet their order across ~100 million positions (worm) or ~135 million (Arabidopsis) spells out an entire organism." },
+    { id:'backbone', label:'Sugar-phosphate backbone', color:'#4d9eff', localPos:[amplitude, 0.6, 0], mesh: strands,
+      fact:"The twisting 'rails' of the double helix are made of alternating sugar and phosphate molecules. The helix completes one full twist roughly every 10.5 base pairs." }
   ];
   return { group, hotspots };
 }
@@ -768,7 +802,13 @@ function dzOnOrgChanged(){
   dzActiveHsKey = null;
   dzPartsListTierId = null; // force rebuild -- same tier id, but a different organism's hotspots
   if(dzDom.partsList) dzDom.partsList.innerHTML = '';
+  // Clear the previous organism's fact from the sidebar.
+  const t = document.getElementById('sid-title-dz'), sub = document.getElementById('sid-sub-dz'), b = document.getElementById('sid-body-dz');
+  if(t) t.textContent = 'Select a structure';
+  if(sub) sub.textContent = 'Zoom in, then tap a hotspot';
+  if(b) b.innerHTML = '<div class="sid-empty"><div class="big-icon">🌀</div>Scroll, pinch, or use the ＋/－ buttons to dive from the whole organism down to DNA. Tap any labeled point along the way.</div>';
   if(currentView === 'deepzoom') dzBuildHotspotDom();
+  if(typeof dzRequestRender === 'function') dzRequestRender();
 }
 
 function dzOnEnterView(){
@@ -833,6 +873,76 @@ function dzSelectHotspot(tierId, hsId){
   dzDom.sidSub.textContent = DZ_TIERS.find(t => t.id === tierId).label + ' tier';
   dzDom.sidBody.innerHTML = `<div class="fact"><div class="fact-lbl">Did you know</div><div class="fact-val">${hs.fact}</div></div>`;
   if(hs.mesh) dzApplyHighlight(hs.mesh);
+}
+
+/* ---- Click anywhere on the model to select what's under the cursor ----
+   Casts a ray into the tier on screen and maps the mesh it hits back to
+   that tier's hotspot. Enclosing shells (cell membrane/wall, nuclear
+   envelope) cover everything inside them, so a hit on something inside
+   wins over the shell around it. A click on an unlabelled part of the
+   model (e.g. the worm's body wall) picks the nearest label instead. */
+const DZ_ENCLOSING = new Set(['wall', 'membrane', 'envelope']);
+const dzRaycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
+if(dzRaycaster) dzRaycaster.params.Line.threshold = 0.01;
+function dzPickTierId(){
+  const st = dzGetTierState(dzZoom);
+  return (st.next && st.blend >= 0.5) ? st.next.id : st.tier.id;
+}
+function dzMeshMap(entry){
+  if(entry._meshMap) return entry._meshMap;
+  const map = new Map();
+  entry.hotspots.forEach(hs => {
+    (Array.isArray(hs.mesh) ? hs.mesh : [hs.mesh]).forEach(m => { if(m && !map.has(m)) map.set(m, hs); });
+  });
+  return (entry._meshMap = map);
+}
+function dzHotspotAt(clientX, clientY){
+  if(!dzReady || !dzRaycaster || !currentOrg) return null;
+  const tierId = dzPickTierId();
+  const entry = dzGetOrBuildTier(tierId);
+  if(!entry) return null;
+  const rect = dzDom.canvas.getBoundingClientRect();
+  const map = dzMeshMap(entry);
+  let anyHit = false;
+  const castAt = (x, y) => {
+    const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
+    dzRaycaster.setFromCamera(ndc, dzCamera);
+    const hits = dzRaycaster.intersectObject(entry.group, true);
+    if(hits.length) anyHit = true;
+    let shell = null;
+    for(const h of hits){
+      let o = h.object, hs = null;
+      while(o && o !== entry.group && !(hs = map.get(o))) o = o.parent;
+      if(!hs) continue;
+      if(!DZ_ENCLOSING.has(hs.id)) return hs;
+      if(!shell) shell = hs;
+    }
+    return shell;
+  };
+  let found = castAt(clientX, clientY);
+  // Thin parts (DNA rungs, ER sheets, Golgi arcs) are easy to miss by a few
+  // pixels, so a near-miss also checks a small ring around the click.
+  for(const r of [8, 16]){
+    if(found) break;
+    for(let k = 0; k < 8 && !found; k++){
+      const a = k * Math.PI / 4;
+      found = castAt(clientX + Math.cos(a) * r, clientY + Math.sin(a) * r);
+    }
+  }
+  if(found) return { tierId, hs: found };
+  // Nothing labelled under the cursor: nearest label on screen, anywhere on
+  // the model, or within a short reach of it when the click missed entirely.
+  const reach = anyHit ? Infinity : 110;
+  let best = null, bestD = reach;
+  const v = new THREE.Vector3();
+  entry.hotspots.forEach(hs => {
+    v.set(hs.localPos[0], hs.localPos[1], hs.localPos[2]);
+    entry.group.localToWorld(v).project(dzCamera);
+    if(v.z > 1) return;
+    const d = Math.hypot((v.x * 0.5 + 0.5) * rect.width + rect.left - clientX, (-v.y * 0.5 + 0.5) * rect.height + rect.top - clientY);
+    if(d < bestD){ bestD = d; best = hs; }
+  });
+  return best ? { tierId, hs: best } : null;
 }
 
 /* Sidebar list of every part in the CURRENT tier -- a calmer, uncluttered

@@ -1,3 +1,122 @@
+## v48 — December 7, 2026
+
+### Deep Zoom: click anywhere on the model to select it
+You no longer have to hit the small lettered dots. Clicking (or tapping)
+any part of the 3D model selects whatever is under the pointer, lights
+up every copy of it and shows its fact. Parts inside a cell or nucleus
+take priority over the membrane around them. A near-miss on a thin part
+(an ER sheet, a DNA rung) still counts, and a click on an unlabelled part
+of the model picks the nearest label. Dragging still rotates without
+selecting anything, and the cursor turns into a pointer over anything
+you can pick.
+
+## v47 — December 7, 2026
+
+### Deep Zoom: picking a part lights up every copy of it
+Choosing a structure used to light up only the one copy the label sat
+on. Now every copy glows:
+- **Tissue:** every cell's wall or membrane, and every nucleus (16 each).
+- **Organelle:** the nucleus together with its envelope.
+- **Chromosome:** all four arms ("Chromosome arms"), not just one.
+- **DNA:** every base pair and both backbone strands.
+
+## v46 — December 7, 2026
+
+### Every zoom level is now a realistic micrograph
+Zooming into an image used to switch from the realistic organism view
+to flat drawings on a dark background. Each deeper level is now a
+simulated micrograph too (`microscopy-tiers.js`), shown the way
+scientists really see that scale:
+- **Tissue and Cell:** the same technique as the starting image (DIC,
+  GFP, BODIPY/DAPI or TEM). The worm shows its binucleate intestinal
+  cells with gut granules. The plant shows root cells with a vacuole,
+  cytoplasmic strands and chromocenters.
+- **Organelle and Nucleus:** TEM, because light microscopes can't
+  resolve organelles. Shows rough ER with ribosomes, a Golgi stack,
+  mitochondria with cristae, and a nucleus with a double envelope,
+  pores, heterochromatin and a nucleolus.
+- **Chromosome:** DAPI fluorescence. The worm shows the 6 bivalents of
+  an oocyte, which are holocentric. The plant shows a 10-chromosome
+  metaphase spread beside a nucleus with chromocenters.
+- **DNA:** atomic force microscopy of nucleosome "beads on a string".
+
+The zoom badge names the technique (e.g. "Organelle · TEM"). The scale
+bar now works on every level, down to nanometres. Hotspots come from
+where each scene drew its structures, so they always land on them.
+
+### Fixed: empty black space when zooming out or dragging
+Zoom now stops at 100%; it used to go down to 50% and shrink the
+image. Dragging stops at the image's edges, at every window size.
+
+### Fact-check
+Corrected errors found in a full review of the data and fun facts:
+- **Worm anatomy:** pharynx neurons and muscles (20 each), intestine
+  (20 cells, not 35), vulva (22 cells), gonad and intestine lengths.
+- **Worm life cycle:** the 558-cell hatchling with 222 neurons,
+  realistic stage durations, and the vulva forming in L4, not L3.
+- **Worm methods:** EMS dose and treating hermaphrodites (C. elegans
+  has no females); the anesthetic.
+- **Plant data:** seeds per silique, silique length, meristem stem-cell
+  count, SHP1/SHP2 function, life-cycle timing and Smyth flower stages.
+- **Fun facts:** DNA length per nucleus was the human figure (2 m); it
+  is now ~7 cm for the worm and ~9 cm for the plant. Membrane thickness
+  corrected to 5–10 nm.
+- **Worm chromosomes:** they are holocentric, so there is no
+  centromere hotspot for the worm any more.
+- **Other:** the shr mutant description and the Ras cancer statistic.
+
+## v45 — December 7, 2026
+
+### New: realistic simulated microscopy (`microscopy.js`)
+The Imagery tab's organism images were flat drawings. They are now made
+by a small simulated microscope: each scene is built as a specimen from
+real anatomy (worm: pharynx, intestine, gonad, eggs, vulva; root: cap and
+columella, meristem, elongation and maturation zones, root hairs, vascular
+tissue) and then rendered the way each technique actually sees it:
+- **DIC**: relief shading from the specimen's optical thickness.
+- **Fluorescence** (GFP, BODIPY, DAPI, PI): glow, soft saturation,
+  out-of-focus blur and camera noise.
+- **TEM**: electron density with grain. Membranes, mitochondria,
+  microvilli, vacuoles and nuclei are drawn at ultrastructure scale.
+
+Other details:
+- Images are seeded, so each one looks the same every time.
+- Hotspots are placed on where the structures were actually drawn.
+- A scale bar (µm) shows on every organism image and updates on zoom.
+- Every image is labelled "Simulated image" in the side panel.
+
+### New: real photos can replace any image
+Set an imagery entry's `image` to a photo URL, plus optional `credit`
+(shown in the panel) and `umPerPx` (µm per photo pixel, for the scale
+bar). See the README.
+
+### Fixed
+- Untrusted text in `onclick` handlers is now escaped (`jsArg`,
+  `escapeHtml`).
+- Tapping the 3D view after a drag no longer deselects, and no longer
+  starts a duplicate render loop.
+- 3D highlight: restores each material's original glow and opacity, glows
+  in the hotspot's colour, and fades the body when an inner organ is
+  selected.
+- 3D hotspot labels no longer freeze halfway through easing.
+- Textures are now disposed when the 3D, Deep Zoom and Life Cycle scenes
+  are rebuilt, which fixes a memory leak on a kiosk that runs all day.
+- Mutant toggle re-applies the current highlight and refreshes Deep Zoom.
+- Life Cycle: large frame gaps no longer cause a jump; frame rate capped
+  at about 30fps; leaves keep their shape; the plant grows up from the
+  soil; empty-stage caption is handled.
+- Deep Zoom: two-finger to one-finger touch hand-off works; changing the
+  organism resets the sidebar.
+- Imagery: the first image's description no longer gets replaced by a
+  placeholder; photos are cached and show a loading or error message; the
+  viewer redraws on window resize.
+- Workflow diagram fallback pointed at a section that did not exist.
+- Corrected image captions and magnifications. The root TEM vacuole is
+  pale (electron-lucent), not dark, and the whole-organism views are 10×.
+- The Three.js CDN fallback is pinned to the bundled version (r160).
+- Version shown in the top bar now comes from one constant
+  (`APP_VERSION`).
+
 ## v39 — July 29, 2026
 
 ### Fixed: several visible Deep Zoom structures had no hotspot
