@@ -54,7 +54,7 @@ const OrganismStore = {
    inheriting the outer tier's huge accumulated zoom number).
    ============================================================ */
 const ZOOM_TIERS = [
-  { id: 'organism',   min: 0.5, max: 3.2,  label: 'Organism' },
+  { id: 'organism',   min: 1,   max: 3.2,  label: 'Organism' },
   { id: 'tissue',     min: 3.2, max: 6,    label: 'Tissue' },
   { id: 'cell',       min: 6,   max: 10,   label: 'Cell' },
   { id: 'organelle',  min: 10,  max: 16,   label: 'Organelle' },
@@ -62,7 +62,7 @@ const ZOOM_TIERS = [
   { id: 'chromosome', min: 24,  max: 34,   label: 'Chromosome' },
   { id: 'dna',        min: 34,  max: 9999, label: 'DNA' },
 ];
-const ZOOM_MIN = 0.5;
+const ZOOM_MIN = 1; // never smaller than the viewer: no empty border around the image
 const ZOOM_MAX = 50;
 
 function getZoomTier(zoom){
@@ -70,86 +70,101 @@ function getZoomTier(zoom){
   return ZOOM_TIERS[ZOOM_TIERS.length - 1];
 }
 
-// Hotspots for every zoom tier beyond "organism". Positions are chosen to match
-// the deterministic (non-randomized) structure coordinates in each tier's drawing
-// function above -- e.g. the organelle tier's nucleus is always at (0.28w, 0.32h),
-// never randomized, so a hotspot there reliably lands on the actual drawn nucleus.
-// Descriptions are deliberately written as "did you know" facts rather than dry
-// textbook copy -- this is meant to be fun to click through, not a study guide.
+// Hotspots for every zoom tier beyond "organism". Each tier's scene in
+// microscopy-tiers.js reports where it drew each labelled structure
+// (Microscopy.tierAnchors), so a hotspot is only shown when its structure is
+// really in the picture, and always lands on it. `org` limits a fact to the
+// worm ('animal') or the plant. Descriptions are "did you know" facts rather
+// than textbook copy -- meant to be fun to click through.
 const TIER_HOTSPOTS = {
-  tissue: {
-    plant: [
-      { x: 0.25, y: 0.1667, label: 'Cell wall', color: '#ffcf5c', rx: 0.07, ry: 0.07,
-        fact: "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton, paper, and celery crunchy. It's also why a tree doesn't need a skeleton to stand 300 feet tall." },
-      { x: 0.5833, y: 0.5, label: 'Nucleus', color: '#7f9cff', rx: 0.027, ry: 0.018,
-        fact: "Every cell you can see here is carrying a full copy of the genome — the complete instruction manual for building the whole organism, packed into something a few thousandths of a millimeter wide." }
-    ],
-    animal: [
-      { x: 0.2143, y: 0.25, label: 'Cell membrane', color: '#ffcf5c', rx: 0.07, ry: 0.07,
-        fact: "Unlike a plant cell, this one has no rigid wall — just a flexible membrane. That's exactly why animal cells (and this worm's) can squish, change shape, and even crawl." },
-      { x: 0.5, y: 0.5833, label: 'Nucleus', color: '#7f9cff', rx: 0.023, ry: 0.027,
-        fact: "Every cell you can see here is carrying a full copy of the genome — the complete instruction manual for building the whole organism, packed into something a few thousandths of a millimeter wide." }
-    ]
-  },
-  cell: {
-    animal: [
-      { x: 0.22, y: 0.28, label: 'Nucleus', color: '#7f9cff', rx: 0.08, ry: 0.08,
-        fact: "If you uncoiled the DNA packed into just this one nucleus, it would stretch about 2 meters — roughly a thousand times longer than the cell itself." },
-      { x: 0.22, y: 0.28, label: 'Cell membrane', color: '#ffcf5c', rx: 0.24, ry: 0.20,
-        fact: "A cell membrane is only about 2 nanometers thick. Stack 30,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." }
-    ],
-    plant: [
-      { x: 0.28, y: 0.34, label: 'Nucleus', color: '#7f9cff', rx: 0.07, ry: 0.07,
-        fact: "If you uncoiled the DNA packed into just this one nucleus, it would stretch about 2 meters — roughly a thousand times longer than the cell itself." },
-      { x: 0.22, y: 0.28, label: 'Cell wall', color: '#ffcf5c', rx: 0.22, ry: 0.19,
-        fact: "Plant cells build their own rigid armor out of cellulose, giving them that characteristic rectangular, tightly-packed look under a microscope." }
-    ]
-  },
-  organelle: {
-    common: [
-      { x: 0.28, y: 0.32, label: 'Nucleus', color: '#7f9cff', rx: 0.26, ry: 0.26,
-        fact: "The nucleus is often called the cell's control center, but it doesn't send instructions out directly — it ships out RNA copies of genes, like sending photocopies instead of the original blueprint." },
-      { x: 0.68, y: 0.68, label: 'Endoplasmic reticulum', color: '#ffb37a', rx: 0.22, ry: 0.15,
-        fact: "The ER is basically the cell's factory floor — roughly a third of all the proteins your body makes get built and folded here before heading anywhere else." },
-      { x: 0.75, y: 0.28, label: 'Golgi apparatus', color: '#8ee6c0', rx: 0.13, ry: 0.10,
-        fact: "The Golgi apparatus works like a post office: it takes proteins fresh from the ER, packages them, and addresses each one for delivery to exactly the right destination in (or outside of) the cell." }
-    ]
-  },
-  nucleus: {
-    common: [
-      { x: 0.60, y: 0.5, label: 'Nuclear envelope', color: '#7f9cff', rx: 0.12, ry: 0.30,
-        fact: "The nuclear envelope is dotted with thousands of tiny pores — wide enough to let RNA and small proteins pass through, but tight enough to keep the DNA safely locked inside." },
-      { x: 0.56, y: 0.44, label: 'Nucleolus', color: '#ffd23c', rx: 0.13, ry: 0.11,
-        fact: "The nucleolus isn't wrapped in its own membrane at all — it's just a dense clump of proteins and RNA that forms wherever the cell is busy manufacturing ribosomes." }
-    ]
-  },
-  chromosome: {
-    common: [
-      { x: 0.32, y: 0.5, label: 'Centromere', color: '#ff9dbc', rx: 0.05, ry: 0.035,
-        fact: "Right before a cell divides, each chromosome's two identical copies stay zipped together at the centromere — then get yanked apart to opposite ends of the cell in a matter of minutes." },
-      { x: 0.68, y: 0.5, label: 'Centromere', color: '#ff9dbc', rx: 0.05, ry: 0.035,
-        fact: "The banded pattern on a chromosome isn't decorative — it reflects real differences in how tightly the DNA is packed, and scientists use these exact bands to identify which chromosome is which under a microscope." }
-    ]
-  },
-  dna: {
-    common: [
-      { x: 0.5, y: 0.5, label: 'Base pair', color: '#3ddc73', rx: 0.09, ry: 0.018,
-        fact: "There are only 4 letters in the DNA alphabet — A, T, G, and C — yet their ordering across ~3 billion positions in the human genome is enough to spell out an entire person." },
-      { x: 0.66, y: 0.52, label: 'Sugar-phosphate backbone', color: '#4d9eff', rx: 0.025, ry: 0.035,
-        fact: "The twisting 'rails' of the double helix are made of alternating sugar and phosphate molecules. The helix completes one full twist roughly every 10 base pairs." }
-    ]
-  }
+  tissue: [
+    { label: 'Cell wall', org: 'plant', color: '#ffcf5c',
+      fact: "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton and paper. Stiffened with lignin in wood, it lets a tree stand 300 feet tall without a skeleton." },
+    { label: 'Cell membrane', org: 'animal', color: '#ffcf5c',
+      fact: "Unlike a plant cell, this one has no rigid wall — just a flexible membrane. That's exactly why animal cells (and this worm's) can squish, change shape, and even crawl." },
+    { label: 'Nucleus', org: 'plant', color: '#7f9cff',
+      fact: "Every cell you can see here is carrying a full copy of the genome — the complete instruction manual for building the whole plant, packed into something a few thousandths of a millimeter wide." },
+    { label: 'Nucleus', org: 'animal', color: '#7f9cff',
+      fact: "These are cells of the worm's intestine — just 20 cells long. Many have two nuclei, and each nucleus copies its genome again and again until it holds about 32 copies: extra DNA for a very busy cell." },
+    { label: 'Gut granules', org: 'animal', color: '#ffb37a',
+      fact: "These little granules are lysosome-related organelles packed into the worm's intestinal cells. They store things like zinc and glow blue under UV light, so they show up even without any stain." },
+    { label: 'Vacuole', org: 'plant', color: '#8ee6c0',
+      fact: "Most of a mature plant cell is one big water-filled vacuole — often 80–90% of its volume. Its water pressure (turgor) pushes against the wall and keeps the plant firm; lose it and the plant wilts." },
+    { label: 'GFP signal', org: 'plant', color: '#3ddc73',
+      fact: "Each green dot is a protein tagged with Green Fluorescent Protein, originally from a jellyfish. Its glow shows exactly where in the living cell that protein goes." },
+    { label: 'Lipid droplets', org: 'animal', color: '#d4ff5c',
+      fact: "The worm stores fat in droplets inside its intestinal cells. Fat-storage genes found in worms often have counterparts in humans, which is why they're used to study obesity." }
+  ],
+  cell: [
+    { label: 'Nucleus', org: 'animal', color: '#7f9cff',
+      fact: "Uncoiled, the DNA in a single copy of the worm's genome would stretch about 3 cm (about 7 cm for both sets) — thousands of times wider than the cell. A human nucleus holds about 2 m." },
+    { label: 'Nucleus', org: 'plant', color: '#7f9cff',
+      fact: "Uncoiled, the DNA in this nucleus (two copies of the 135-million-letter genome) would stretch about 9 cm — thousands of times longer than the cell itself." },
+    { label: 'Cell membrane', org: 'animal', color: '#ffcf5c',
+      fact: "A cell membrane is only about 5–10 nanometers thick. Stack 10,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." },
+    { label: 'Cell wall', org: 'plant', color: '#ffcf5c',
+      fact: "Plant cells build their own rigid armor out of cellulose, giving them that characteristic rectangular, tightly-packed look under a microscope." },
+    { label: 'Gut granules', org: 'animal', color: '#ffb37a',
+      fact: "Gut granules are the worm's version of lysosomes. They're refractile, so under DIC they look like shiny beads crowding the cytoplasm." },
+    { label: 'Vacuole', org: 'plant', color: '#8ee6c0',
+      fact: "The vacuole pushes the cytoplasm into a thin layer against the wall. Thin cytoplasmic strands cross it, holding the nucleus in place and carrying streaming organelles." },
+    { label: 'Chromocenters', org: 'plant', color: '#8fb3ff',
+      fact: "The bright spots inside the nucleus are chromocenters: tightly packed DNA around each chromosome's centromere. Arabidopsis shows up to ten — one per chromosome." }
+  ],
+  organelle: [
+    { label: 'Nucleus', color: '#7f9cff',
+      fact: "The nucleus is often called the cell's control center, but it doesn't send instructions out directly — it ships out RNA copies of genes, like sending photocopies instead of the original blueprint." },
+    { label: 'Endoplasmic reticulum', color: '#ffb37a',
+      fact: "This is rough ER — the dots are ribosomes. About a third of all the kinds of protein a cell makes are threaded into the ER as they're built, to be folded and sent onward." },
+    { label: 'Golgi apparatus', color: '#8ee6c0',
+      fact: "The Golgi apparatus works like a post office: it takes proteins fresh from the ER, packages them, and addresses each one for delivery to exactly the right destination in (or outside of) the cell." },
+    { label: 'Mitochondrion', color: '#ff9dbc',
+      fact: "Mitochondria make most of the cell's ATP energy on their folded inner membranes (the cristae). They still carry a small circular DNA of their own — a leftover from their bacterial ancestors." },
+    { label: 'Amyloplast', org: 'plant', color: '#d4ff5c',
+      fact: "A plastid filled with starch grains (the pale ovals). In the root cap, heavy amyloplasts settle to the bottom of each cell and tell the root which way is down." }
+  ],
+  nucleus: [
+    { label: 'Nuclear envelope', color: '#7f9cff',
+      fact: "The nucleus is wrapped in two membranes, not one. The outer membrane is continuous with the endoplasmic reticulum — you can see ER peeling away from it." },
+    { label: 'Nuclear pore', color: '#ffcf5c',
+      fact: "The gaps in the envelope are nuclear pores — huge gates built from about 30 different proteins, each used many times over. RNA leaves and proteins enter through them." },
+    { label: 'Nucleolus', color: '#ffd23c',
+      fact: "The nucleolus isn't wrapped in its own membrane at all — it's a dense clump of proteins and RNA that forms around the genes for ribosomal RNA, where the cell builds its ribosomes." },
+    { label: 'Heterochromatin', org: 'animal', color: '#8fb3ff',
+      fact: "Dark patches along the envelope are heterochromatin: tightly packed DNA, mostly switched-off genes and repeats. Paler euchromatin is where active genes are read." },
+    { label: 'Chromocenter', org: 'plant', color: '#8fb3ff',
+      fact: "These dark clumps are chromocenters: each chromosome's centromere region, packed tight. Arabidopsis nuclei show up to ten of them." }
+  ],
+  chromosome: [
+    { label: 'Bivalent', org: 'animal', color: '#ff9dbc',
+      fact: "Before an egg cell divides, each pair of matching chromosomes is held together by a crossover. A C. elegans oocyte shows exactly six of these pairs: five autosomes plus the X (2n = 12)." },
+    { label: 'Holocentric chromosome', org: 'animal', color: '#8fb3ff',
+      fact: "Worm chromosomes have no single centromere. Spindle fibres attach along their whole length — they're 'holocentric', so there's no pinched waist like in plant or human chromosomes." },
+    { label: 'Centromere', org: 'plant', color: '#ff9dbc',
+      fact: "The pinched waist where the two sister chromatids are held together. Arabidopsis centromeres are made of a 178-letter DNA sequence repeated thousands of times." },
+    { label: 'Sister chromatids', org: 'plant', color: '#8fb3ff',
+      fact: "Each chromosome copied itself before division, so it has two identical sister chromatids. Arabidopsis has just 10 chromosomes (5 pairs) — they're too tiny for stripy bands, so scientists tell them apart with glowing DNA probes (FISH)." },
+    { label: 'Chromocenter', org: 'plant', color: '#ffd23c',
+      fact: "In a nucleus that isn't dividing, each chromosome's tightly packed centromere region shows up as a bright spot — a chromocenter. There's one per chromosome, up to ten." }
+  ],
+  dna: [
+    { label: 'Nucleosome', color: '#ffd23c',
+      fact: "Each bead is a nucleosome: 147 base pairs of DNA wrapped about 1.7 times around a core of eight histone proteins. This 'beads on a string' is the first level of DNA packing." },
+    { label: 'Linker DNA', color: '#ff9dbc',
+      fact: "Between nucleosomes runs a short stretch of bare linker DNA, usually a few dozen base pairs. How tightly beads pack here helps decide which genes can be read." },
+    { label: 'DNA double helix', color: '#4d9eff',
+      fact: "DNA is only about 2 nm wide. Each base pair adds 0.34 nm, and the helix turns once every ~10.5 base pairs. Just 4 letters — A, T, G, C — spell out ~100 million positions in the worm and ~135 million in the plant." }
+  ]
 };
 
-// Returns the hotspot list for a given tier + organism, or null for tiers with none
-// (currently just "organism", which uses the real per-image JSON region data instead).
-function getTierHotspots(tierId, isPlant){
-  const set = TIER_HOTSPOTS[tierId];
-  if(!set) return null;
-  const list = [...(set.common || [])];
-  if(isPlant && set.plant) list.push(...set.plant);
-  if(!isPlant && set.animal) list.push(...set.animal);
-  return list;
+// Hotspots for a tier, positioned on the structures the current scene drew.
+// `anchors` comes from Microscopy.tierAnchors; without it there are none.
+function getTierHotspots(tierId, isPlant, anchors){
+  const list = TIER_HOTSPOTS[tierId];
+  if(!list || !anchors) return null;
+  const org = isPlant ? 'plant' : 'animal', seen = new Set();
+  return list.filter(f => (!f.org || f.org === org) && anchors[f.label] && !seen.has(f.label) && seen.add(f.label))
+    .map(f => ({ ...f, ...anchors[f.label] }));
 }
 
 /* ---------- per-modality color palettes ---------- */
@@ -577,13 +592,17 @@ function dispatchProceduralTier(ctx, w, h, tier, mod){
   const tierId = tier ? tier.id : 'organism';
 
   // Whole-organism images come from the specimen-based microscope simulator
-  // (microscopy.js). The deeper zoom tiers below still use the drawing
-  // functions in this file.
+  // (microscopy.js), the deeper tiers from microscopy-tiers.js. The drawing
+  // functions in this file are only a fallback for an added organism whose
+  // body type has no simulated scenes.
   if(tierId === 'organism'){
     if(typeof Microscopy !== 'undefined' && Microscopy.render(ctx, w, h, orgType, mod)) return;
     tierFillBG(ctx, w, h, TIER_STYLE[mod] || TIER_STYLE.dic); // no scene for this organism type
     return;
   }
+  // Deeper tiers: realistic scenes from microscopy-tiers.js, each shown with
+  // the technique that can really see that scale.
+  if(typeof Microscopy !== 'undefined' && Microscopy.renderTier(ctx, w, h, orgType, mod, tierId)) return;
 
   // Draw the actual content into an offscreen buffer first, so uniform
   // "microscope look" post-processing (below) can be applied in one place

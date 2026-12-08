@@ -449,7 +449,7 @@ function dzBuildTissueTier(isPlant, color){
         hotspots.push({ id:'wall', label: isPlant ? 'Cell wall' : 'Cell membrane', color:'#ffcf5c',
           localPos:[x + spacing*0.4, y, z+0.1], mesh: cellMesh,
           fact: isPlant
-            ? "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton, paper, and celery crunchy. It's also why a tree doesn't need a skeleton to stand 300 feet tall."
+            ? "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton and paper. Stiffened with lignin in wood, it lets a tree stand 300 feet tall without a skeleton."
             : "Unlike a plant cell, this one has no rigid wall — just a flexible membrane. That's exactly why animal cells (and this worm's) can squish, change shape, and even crawl." });
       }
       if(i === 2 && j === 1 && !nucleusHotspotSet){
@@ -500,11 +500,13 @@ function dzBuildCellTier(isPlant, color){
   }
   const hotspots = [
     { id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[0.05,-0.02,0.44], mesh: nucleus,
-      fact:"If you uncoiled the DNA packed into just this one nucleus, it would stretch about 2 meters — roughly a thousand times longer than the cell itself." },
+      fact: isPlant
+        ? "Uncoiled, the DNA in this nucleus (two copies of the 135-million-letter genome) would stretch about 9 cm — thousands of times longer than the cell itself."
+        : "Uncoiled, the DNA in a single copy of the worm's genome would stretch about 3 cm (about 7 cm for both sets) — thousands of times wider than the cell. A human nucleus holds about 2 m." },
     { id:'membrane', label: isPlant ? 'Cell wall' : 'Cell membrane', color:'#ffcf5c', localPos:[0.6,0.55,0.2], mesh: membrane,
       fact: isPlant
         ? "Plant cells build their own rigid armor out of cellulose, giving them that characteristic rectangular, tightly-packed look under a microscope."
-        : "A cell membrane is only about 2 nanometers thick. Stack 30,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." },
+        : "A cell membrane is only about 5–10 nanometers thick. Stack 10,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." },
     { id:'mitochondria', label:'Mitochondria', color:'#e8a830', localPos:[0.45, 0, -0.1], mesh: mitochondria,
       fact:"Mitochondria are the cell's power plants — they convert nutrients into ATP, the energy currency nearly every process in the cell runs on." },
     { id:'nucleolus', label:'Nucleolus', color:'#ffd23c', localPos:[0.13, 0.03, 0.28], mesh: nucleolus,
@@ -572,7 +574,7 @@ function dzBuildOrganelleTier(color){
     { id:'nucleus', label:'Nucleus', color:'#7f9cff', localPos:[-0.35, 0.65, 0.2], mesh: nucleus,
       fact:"The nucleus is often called the cell's control center, but it doesn't send instructions out directly — it ships out RNA copies of genes, like sending photocopies instead of the original blueprint." },
     { id:'er', label:'Endoplasmic reticulum', color:'#ffb37a', localPos:[0.3, 0.35, 0.1], mesh: erSheets,
-      fact:"The ER is basically the cell's factory floor — roughly a third of all the proteins your body makes get built and folded here before heading anywhere else." },
+      fact:"The ER is the cell's factory floor — about a third of all the kinds of protein a cell makes are threaded into it as they're built, to be folded and sent onward." },
     { id:'golgi', label:'Golgi apparatus', color:'#8ee6c0', localPos:[0.55, -0.2, 0.2], mesh: golgiArcs,
       fact:"The Golgi apparatus works like a post office: it takes proteins fresh from the ER, packages them, and addresses each one for delivery to exactly the right destination in (or outside of) the cell." },
     { id:'mitochondria', label:'Mitochondria', color:'#e8a830', localPos:[Math.cos(0)*0.75 - 0.1, Math.sin(0)*0.65 - 0.15, -0.2], mesh: mitochondria,
@@ -618,9 +620,9 @@ function dzBuildNucleusTier(){
   }
   const hotspots = [
     { id:'envelope', label:'Nuclear envelope', color:'#7f9cff', localPos:[0.85, 0, 0], mesh:[envelope, innerMembrane],
-      fact:"The nuclear envelope is dotted with thousands of tiny pores — wide enough to let RNA and small proteins pass through, but tight enough to keep the DNA safely locked inside." },
+      fact:"The nuclear envelope is dotted with hundreds to thousands of tiny pores — wide enough to let RNA and small proteins pass through, but tight enough to keep the DNA safely locked inside." },
     { id:'nucleolus', label:'Nucleolus', color:'#ffd23c', localPos:[0.2, -0.1, 0.47], mesh: nucleolus,
-      fact:"The nucleolus isn't wrapped in its own membrane at all — it's just a dense clump of proteins and RNA that forms wherever the cell is busy manufacturing ribosomes." },
+      fact:"The nucleolus isn't wrapped in its own membrane at all — it's a dense clump of proteins and RNA that forms around the genes for ribosomal RNA, where the cell builds its ribosomes." },
     { id:'chromatin', label:'Chromatin', color:'#c0a8f0', localPos:[chromatinHotspotPos.x, chromatinHotspotPos.y, chromatinHotspotPos.z], mesh: chromatinStrands,
       fact:"Chromatin is DNA in its everyday, loosely-spooled working form. It only coils up tight into the classic X-shaped chromosome you'd recognize right before a cell divides." }
   ];
@@ -656,11 +658,16 @@ function dzBuildChromosomeTier(){
   });
   const centromere = new THREE.Mesh(new THREE.SphereGeometry(thick*0.62, 16, 16), dzMakeMat(0xff9dbc, 1, { emissive: 0x8a2f5f, emissiveIntensity: 0.35, roughness: 0.3, clearcoat: 0.55 }));
   group.add(centromere);
+  // Worm chromosomes are holocentric (no single centromere), so the worm gets
+  // its own facts for the same textbook X-shaped model.
+  const isPlant = typeof currentOrg !== 'undefined' && currentOrg && currentOrg.model && currentOrg.model.type === 'plant';
   const hotspots = [
-    { id:'centromere', label:'Centromere', color:'#ff9dbc', localPos:[0,0,thick*0.6], mesh: centromere,
-      fact:"Right before a cell divides, each chromosome's two identical copies stay zipped together at the centromere — then get yanked apart to opposite ends of the cell in a matter of minutes." },
-    { id:'band', label:'Chromosome band', color:'#8a4f86', localPos:[dirs[0][0]*armLen*0.6, dirs[0][1]*armLen*0.6, 0], mesh: firstArmSegments,
-      fact:"The banded pattern on a chromosome isn't decorative — it reflects real differences in how tightly the DNA is packed, and scientists use these exact bands to identify which chromosome is which under a microscope." }
+    { id:'centromere', label: isPlant ? 'Centromere' : 'Sister chromatids', color:'#ff9dbc', localPos:[0,0,thick*0.6], mesh: centromere,
+      fact: isPlant
+        ? "Right before a cell divides, each chromosome's two identical copies stay zipped together at the centromere — then get yanked apart to opposite ends of the cell in a matter of minutes. Arabidopsis has 10 chromosomes (2n = 10)."
+        : "This is the textbook X shape. Real worm chromosomes have no single centromere: spindle fibres grab them along their whole length (they're 'holocentric'). The worm has 12 chromosomes (2n = 12)." },
+    { id:'band', label:'Chromosome arm', color:'#8a4f86', localPos:[dirs[0][0]*armLen*0.6, dirs[0][1]*armLen*0.6, 0], mesh: firstArmSegments,
+      fact:"Human chromosomes are told apart by stripy stained bands, but worm and Arabidopsis chromosomes are too tiny — scientists identify them with glowing DNA probes (FISH) instead." }
   ];
   return { group, hotspots };
 }
@@ -705,9 +712,9 @@ function dzBuildDnaTier(){
   }
   const hotspots = [
     { id:'basepair', label:'Base pair', color:'#3ddc73', localPos:[0, 0.1, amplitude], mesh: firstRungMeshes,
-      fact:"There are only 4 letters in the DNA alphabet — A, T, G, and C — yet their ordering across ~3 billion positions in the human genome is enough to spell out an entire person." },
+      fact:"There are only 4 letters in the DNA alphabet — A, T, G, and C — yet their order across ~100 million positions (worm) or ~135 million (Arabidopsis) spells out an entire organism." },
     { id:'backbone', label:'Sugar-phosphate backbone', color:'#4d9eff', localPos:[amplitude, 0.6, 0], mesh: strands[0],
-      fact:"The twisting 'rails' of the double helix are made of alternating sugar and phosphate molecules. The helix completes one full twist roughly every 10 base pairs." }
+      fact:"The twisting 'rails' of the double helix are made of alternating sugar and phosphate molecules. The helix completes one full twist roughly every 10.5 base pairs." }
   ];
   return { group, hotspots };
 }

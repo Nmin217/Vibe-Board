@@ -1,3 +1,48 @@
+## v46 — December 7, 2026
+
+### Every zoom level is now a realistic micrograph
+Zooming into an image used to switch from the realistic organism view
+to flat drawings on a dark background. Each deeper level is now a
+simulated micrograph too (`microscopy-tiers.js`), shown the way
+scientists really see that scale:
+- **Tissue and Cell:** the same technique as the starting image (DIC,
+  GFP, BODIPY/DAPI or TEM). The worm shows its binucleate intestinal
+  cells with gut granules. The plant shows root cells with a vacuole,
+  cytoplasmic strands and chromocenters.
+- **Organelle and Nucleus:** TEM, because light microscopes can't
+  resolve organelles. Shows rough ER with ribosomes, a Golgi stack,
+  mitochondria with cristae, and a nucleus with a double envelope,
+  pores, heterochromatin and a nucleolus.
+- **Chromosome:** DAPI fluorescence. The worm shows the 6 bivalents of
+  an oocyte, which are holocentric. The plant shows a 10-chromosome
+  metaphase spread beside a nucleus with chromocenters.
+- **DNA:** atomic force microscopy of nucleosome "beads on a string".
+
+The zoom badge names the technique (e.g. "Organelle · TEM"). The scale
+bar now works on every level, down to nanometres. Hotspots come from
+where each scene drew its structures, so they always land on them.
+
+### Fixed: empty black space when zooming out or dragging
+Zoom now stops at 100%; it used to go down to 50% and shrink the
+image. Dragging stops at the image's edges, at every window size.
+
+### Fact-check
+Corrected errors found in a full review of the data and fun facts:
+- **Worm anatomy:** pharynx neurons and muscles (20 each), intestine
+  (20 cells, not 35), vulva (22 cells), gonad and intestine lengths.
+- **Worm life cycle:** the 558-cell hatchling with 222 neurons,
+  realistic stage durations, and the vulva forming in L4, not L3.
+- **Worm methods:** EMS dose and treating hermaphrodites (C. elegans
+  has no females); the anesthetic.
+- **Plant data:** seeds per silique, silique length, meristem stem-cell
+  count, SHP1/SHP2 function, life-cycle timing and Smyth flower stages.
+- **Fun facts:** DNA length per nucleus was the human figure (2 m); it
+  is now ~7 cm for the worm and ~9 cm for the plant. Membrane thickness
+  corrected to 5–10 nm.
+- **Worm chromosomes:** they are holocentric, so there is no
+  centromere hotspot for the worm any more.
+- **Other:** the shr mutant description and the Ras cancer statistic.
+
 ## v45 — December 7, 2026
 
 ### New: realistic simulated microscopy (`microscopy.js`)

@@ -36,10 +36,11 @@ browser/kiosk app at wherever this folder is hosted.
 ## File structure
 
 ```
-index.html        – page shell, loads Three.js + microscopy.js + organisms.js + app.js + deepzoom.js + timelapse.js
+index.html        – page shell, loads Three.js + microscopy.js + microscopy-tiers.js + organisms.js + app.js + deepzoom.js + timelapse.js
 three.min.js      – bundled Three.js r160
 styles.css        – all styling (dark kiosk theme, 1920x1080 tuned)
 microscopy.js      – simulated microscope: draws each organism as a specimen and renders it as DIC, fluorescence or TEM
+microscopy-tiers.js – the deeper zoom levels (tissue → DNA), each shown with the technique that can really see that scale
 organisms.js       – JSON data loader + procedural images for the deeper zoom tiers
 app.js            – all app logic: 3D engine, imagery viewer, life cycle, workflows
 deepzoom.js        – Deep Zoom tab: continuous 3D LOD, organism → DNA

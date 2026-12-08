@@ -8,7 +8,7 @@ let render3DNeeded = true;      // Flag: does 3D need rendering?
 let animationFrameId = null;    // Track animation frame ID to cancel it
 let activeHs = null;
 let kioskMode = false;
-const APP_VERSION = 'v45'; // shown in the top bar -- bump together with CHANGELOG.md
+const APP_VERSION = 'v46'; // shown in the top bar -- bump together with CHANGELOG.md
 
 /* ============================================================
    FULLSCREEN / KIOSK
@@ -770,8 +770,8 @@ function buildWormModel(targetGroup){
   grp.add(vulva);
 
   // MUTANT PHENOTYPE: Multivulva (Muv) -- a real, famous C. elegans phenotype
-  // caused by hyperactive let-60/Ras signaling (the same Ras pathway targeted by
-  // many cancer drugs). Instead of one vulva, extra vulva-like protrusions form
+  // caused by hyperactive let-60/Ras signaling (Ras is mutated in many human
+  // cancers). Instead of one vulva, extra vulva-like protrusions form
   // along the ventral body. Purely visual/additive -- doesn't touch the real
   // 'vulva' hotspot mesh above, just adds extra bumps nearby when toggled on.
   if(mutantViewActive){
@@ -816,9 +816,9 @@ function buildPlantModel(targetGroup){
   // Primary root (tapered cylinder, going down into soil)
   // MUTANT PHENOTYPE: short-root (shr) -- a well-known Arabidopsis mutant. Loss of
   // SHORT-ROOT (a GRAS-family transcription factor required for the ground tissue
-  // radial pattern) collapses cortex/endodermis formation and dramatically stunts
-  // root growth. Visually: a short, thick stub instead of the long, elaborately
-  // branched wild-type root system.
+  // radial pattern) is needed for the endodermis and for keeping the root
+  // meristem alive; without it the root stops growing early. Visually: a short
+  // root instead of the long, branched wild-type root system.
   const rootCurve = mutantViewActive
     ? new THREE.CatmullRomCurve3([
         new THREE.Vector3(0, -1.1, 0),
@@ -1259,14 +1259,14 @@ const MUTANT_INFO = {
     html: `<b>Mutant: Multivulva (Muv)</b> — a hyperactive <b>let-60/Ras</b> mutation
       causes extra vulva-like protrusions to form along the body instead of one.
       This is one of the most famous phenotypes in developmental genetics.
-      <span class="mib-tag">Same Ras pathway targeted by many cancer drugs</span>`
+      <span class="mib-tag">Ras is mutated in about 1 in 5 human cancers</span>`
   },
   ara: {
     name: 'short-root (shr)',
     gene: 'SHORT-ROOT (SHR)',
     html: `<b>Mutant: short-root (shr)</b> — loss of the <b>SHORT-ROOT</b>
-      transcription factor collapses the root's internal cell-layer pattern,
-      leaving a short, thick stub instead of the long, branching wild-type root.
+      transcription factor removes the endodermis (one ground-tissue layer
+      instead of two) and the root's stem cells run out, so it stops growing early.
       <span class="mib-tag">Classic root-patterning gene</span>`
   }
 };
@@ -1491,15 +1491,21 @@ function resolveRegions(imgData){
   return regions.map(r => anchors[r.label] ? Object.assign({}, r, anchors[r.label], { rot: 0 }) : r);
 }
 
-// Scale bar for the whole-organism view. Simulated images know their true
-// scale; a photo can supply `umPerPx` (µm per pixel of the photo file) in its
-// JSON entry. Hidden for the deeper zoom tiers.
+// Scale bar. Simulated images (every zoom tier) know their true scale; a
+// photo can supply `umPerPx` (µm per pixel of the photo file) in its JSON
+// entry. Hidden when the scale is unknown.
 function updateScaleBar(imgData, tier, drawZoom){
   const el = document.getElementById('img-scalebar');
   if(!el) return;
   const src = resolveImageSource(imgData.image);
   let umPerPx = null;
-  if(tier.id === 'organism'){
+  if(tier.id !== 'organism'){
+    const mod = imgModKey(imgData);
+    if(mod && typeof Microscopy !== 'undefined' && currentOrg && currentOrg.model){
+      const { w, h } = getImgLogicalSize();
+      umPerPx = Microscopy.tierUmPerPx(currentOrg.model.type, mod, tier.id, w, h);
+    }
+  } else {
     if(src.kind === 'procedural' && typeof Microscopy !== 'undefined' && currentOrg && currentOrg.model){
       const { w, h } = getImgLogicalSize();
       umPerPx = Microscopy.umPerPx(currentOrg.model.type, src.key.split(':').pop(), w, h);
@@ -1512,11 +1518,11 @@ function updateScaleBar(imgData, tier, drawZoom){
   }
   if(!umPerPx){ el.style.display = 'none'; return; }
   const pxPerUm = drawZoom / umPerPx;
-  const nice = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
+  const nice = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000];
   const um = nice.find(n => n * pxPerUm >= 70) || nice[nice.length - 1];
   el.style.display = 'flex';
   el.querySelector('.bar').style.width = Math.round(um * pxPerUm) + 'px';
-  el.querySelector('span').textContent = um >= 1000 ? (um / 1000) + ' mm' : um + ' µm';
+  el.querySelector('span').textContent = um >= 1000 ? (um / 1000) + ' mm' : (um < 1 ? Math.round(um * 1000) + ' nm' : um + ' µm');
 }
 
 function hotspotSetKey(tierId, imgData){
@@ -1588,11 +1594,21 @@ function buildImgHotspots(imgData){
   });
 }
 
-function buildTierHotspots(tierId, isPlant){
+// The current image's simulated-microscope key ('dic', 'gfp', 'bodipy', 'em'),
+// or null for a real photo.
+function imgModKey(imgData){
+  const src = imgData ? resolveImageSource(imgData.image) : null;
+  return src && src.kind === 'procedural' ? src.key.split(':').pop() : null;
+}
+
+function buildTierHotspots(tierId, isPlant, imgData){
   const layer = domCache.imgHotspotLayer;
   if(!layer) return;
 
-  const list = (typeof getTierHotspots === 'function') ? getTierHotspots(tierId, isPlant) : null;
+  const mod = imgModKey(imgData), { w, h } = getImgLogicalSize();
+  const anchors = (mod && typeof Microscopy !== 'undefined' && currentOrg && currentOrg.model)
+    ? Microscopy.tierAnchors(currentOrg.model.type, mod, tierId, w, h) : null;
+  const list = (typeof getTierHotspots === 'function') ? getTierHotspots(tierId, isPlant, anchors) : null;
   layer.innerHTML = '';
   layer.style.pointerEvents = 'none';
   if(!list || !list.length) return;
@@ -1948,6 +1964,11 @@ function redrawImgMain(){
   // This keeps every tier entering the screen at a sensible, readable size instead of
   // inheriting the outer, much larger accumulated zoom number.
   const drawZoom = isOrganismTier ? imgZoomLevel : (imgZoomLevel / tier.min);
+  // Keep the image covering the whole viewer: panning stops at the image's
+  // edges, so no empty background ever shows around it.
+  const maxPX = Math.max(0, (drawZoom - 1) * vr.width / 2), maxPY = Math.max(0, (drawZoom - 1) * vr.height / 2);
+  imgPanX = Math.max(-maxPX, Math.min(maxPX, imgPanX));
+  imgPanY = Math.max(-maxPY, Math.min(maxPY, imgPanY));
 
   const draw = (drawable) => {
     cx.save();
@@ -2004,7 +2025,7 @@ function redrawImgMain(){
       if(isOrganismTier){
         buildImgHotspots(imgData);
       } else {
-        buildTierHotspots(tier.id, isPlant);
+        buildTierHotspots(tier.id, isPlant, imgData);
       }
     }
     // Individual hotspot circles carry their own pointer-events:'all' (set once when
@@ -2017,16 +2038,20 @@ function redrawImgMain(){
   // UPDATE GLOW POSITION if one is active (fixes glow staying in place during zoom/pan)
   updateGlowPosition();
 
-  updateZoomBadge(tier);
+  updateZoomBadge(tier, imgData);
   updateScaleBar(imgData, tier, drawZoom);
 }
 
-function updateZoomBadge(tier){
+function updateZoomBadge(tier, imgData){
   const badge = document.getElementById('img-zoom-badge');
   if(!badge) return;
   const t = tier || getZoomTier(imgZoomLevel);
   const pct = Math.round(imgZoomLevel * 100) + '%';
-  badge.textContent = t.id === 'organism' ? pct : (t.label + ' · ' + pct);
+  // Deeper tiers may switch technique (e.g. organelles need an electron microscope)
+  const mod = imgModKey(imgData);
+  const tech = (t.id !== 'organism' && mod && typeof Microscopy !== 'undefined' && currentOrg && currentOrg.model)
+    ? (Microscopy.tierTechnique(currentOrg.model.type, mod, t.id) || (imgData && imgData.modality)) : null;
+  badge.textContent = t.id === 'organism' ? pct : [t.label, tech, pct].filter(Boolean).join(' · ');
 }
 
 // Store image event handlers so we can remove them

@@ -115,12 +115,22 @@ Specimen.prototype.ctx = function(name){
   }
   return L.x;
 };
-Specimen.prototype.has = function(name){ return !!this.layers[name]; };
+// Per-pixel layer for things easier to compute than to draw (e.g. a Voronoi
+// cell map); added on top of the canvas layer of the same name.
+Specimen.prototype.raw = function(name){
+  this.raws = this.raws || {};
+  return this.raws[name] || (this.raws[name] = new Float32Array(this.w * this.h));
+};
+Specimen.prototype.has = function(name){ return !!this.layers[name] || !!(this.raws && this.raws[name]); };
 Specimen.prototype.field = function(name){
   const f = new Float32Array(this.w * this.h);
-  const L = this.layers[name]; if(!L) return f;
-  const d = L.x.getImageData(0, 0, this.w, this.h).data;
-  for(let i = 0, j = 0; i < f.length; i++, j += 4) f[i] = d[j] / 255;
+  const L = this.layers[name];
+  if(L){
+    const d = L.x.getImageData(0, 0, this.w, this.h).data;
+    for(let i = 0, j = 0; i < f.length; i++, j += 4) f[i] = d[j] / 255;
+  }
+  const R = this.raws && this.raws[name];
+  if(R) for(let i = 0; i < f.length; i++) f[i] += R[i];
   return f;
 };
 
@@ -1061,23 +1071,59 @@ function umPerPx(scene, F, w, h){
   return null;
 }
 
+// Deeper zoom tiers (tissue -> DNA) register their scenes from
+// microscopy-tiers.js: TIERS[tierId][orgType][mod], where orgType may be
+// 'any' and mod may be '*' (a tier imaged by one fixed technique).
+const TIERS = {};
+function tierScene(orgType, mod, tierId){
+  const t = TIERS[tierId]; if(!t) return null;
+  const o = t[orgType] || t.any; if(!o) return null;
+  return o[mod] || o['*'] || null;
+}
+function renderScene(ctx, W, H, scene, key){
+  const s = Math.min(1, 1600 / W), w = Math.max(32, Math.round(W * s)), h = Math.max(24, Math.round(H * s));
+  const S = new Specimen(w, h, Math.max(0.5, w / 1400));
+  const F = scene.frame(w, h);
+  scene.paint(S, F, makeRng('paint:' + key));
+  const img = scene.render(S, makeRng('noise:' + key));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  c.getContext('2d').putImageData(img, 0, 0);
+  ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(c, 0, 0, W, H); ctx.restore();
+}
+
 window.Microscopy = {
   has(orgType, mod){ return !!sceneFor(orgType, mod); },
   // Draws the scene into ctx at W x H. Internally rendered at most ~1600 px
   // wide (then smoothly upscaled) so it stays fast on large or hi-dpi screens.
   render(ctx, W, H, orgType, mod){
     const scene = sceneFor(orgType, mod); if(!scene) return false;
-    const s = Math.min(1, 1600 / W), w = Math.max(32, Math.round(W * s)), h = Math.max(24, Math.round(H * s));
-    const S = new Specimen(w, h, Math.max(0.5, w / 1400));
-    const F = scene.frame(w, h);
-    scene.paint(S, F, makeRng('paint:' + orgType + ':' + mod));
-    const img = scene.render(S, makeRng('noise:' + orgType + ':' + mod));
-    const c = document.createElement('canvas'); c.width = w; c.height = h;
-    c.getContext('2d').putImageData(img, 0, 0);
-    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(c, 0, 0, W, H); ctx.restore();
+    renderScene(ctx, W, H, scene, orgType + ':' + mod);
     return true;
   },
+  registerTier(tierId, orgType, mod, scene){
+    ((TIERS[tierId] = TIERS[tierId] || {})[orgType] = TIERS[tierId][orgType] || {})[mod] = scene;
+  },
+  renderTier(ctx, W, H, orgType, mod, tierId){
+    const scene = tierScene(orgType, mod, tierId); if(!scene) return false;
+    renderScene(ctx, W, H, scene, tierId + ':' + orgType + ':' + mod);
+    return true;
+  },
+  tierAnchors(orgType, mod, tierId, W, H){
+    const scene = tierScene(orgType, mod, tierId); if(!scene || !scene.anchors) return null;
+    return scene.anchors(scene.frame(W, H), W, H);
+  },
+  tierUmPerPx(orgType, mod, tierId, W, H){
+    const scene = tierScene(orgType, mod, tierId); if(!scene || !scene.umPerPx) return null;
+    return scene.umPerPx(W, H);
+  },
+  // Name of the technique a tier is always shown with (null = same as the image)
+  tierTechnique(orgType, mod, tierId){
+    const scene = tierScene(orgType, mod, tierId); return scene ? (scene.technique || null) : null;
+  },
+  // Building blocks shared with microscopy-tiers.js
+  _lib: { Specimen, makeRng, gaussBlur, lowFreq, clamp01, smooth, ell, ellS, poly, line, seg, blobPts,
+    tracePts, addPts, renderDIC, dicIntensity, renderFluor, renderEM, drawMito, speckle, vignette, to255 },
   // Where each labelled structure is, as fractions of the image (x, y, rx, ry).
   anchors(orgType, mod, W, H){
     const scene = sceneFor(orgType, mod); if(!scene || !scene.anchors) return null;

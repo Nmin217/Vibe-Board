@@ -22,9 +22,9 @@
       "name": "Pharynx",
       "sub": "Feeding organ",
       "data": {
-        "length": "75 \u03bcm",
-        "neurons": "30-40",
-        "muscles": "~6",
+        "length": "~100-130 \u03bcm",
+        "neurons": "20",
+        "muscles": "20 (pm1-pm8)",
         "function": "Grinding and suction feeding"
       }
     },
@@ -38,9 +38,9 @@
         0
       ],
       "name": "Nerve ring",
-      "sub": "302-neuron brain",
+      "sub": "Main neuropil (~180 neurons)",
       "data": {
-        "neurons": "302",
+        "neurons": "~180 of 302",
         "synapses": "~7000",
         "ganglia": "10 clusters",
         "function": "Central processing & sensory integration"
@@ -58,9 +58,9 @@
       "name": "Gonad arms",
       "sub": "Germline stem cells",
       "data": {
-        "oocytes": "~1000",
+        "germ_nuclei": "~1000 per arm",
         "arms": "2",
-        "length": "~2 mm",
+        "length": "each arm ~0.5 mm, folded U",
         "function": "Egg production & self-fertilization"
       }
     },
@@ -76,9 +76,9 @@
       "name": "Vulva",
       "sub": "Egg-laying pore",
       "data": {
-        "cells": "6",
+        "cells": "22 (from P5.p-P7.p)",
         "diameter": "~60 \u03bcm",
-        "muscles": "8 radial",
+        "muscles": "8 (vm1, vm2)",
         "function": "Egg expulsion via muscle contraction"
       }
     },
@@ -94,9 +94,9 @@
       "name": "Intestine",
       "sub": "Digestion & metabolism",
       "data": {
-        "cells": "35",
-        "length": "~2 mm",
-        "lumen": "30-50 \u03bcm diameter",
+        "cells": "20",
+        "length": "~0.8 mm",
+        "lumen": "tube ~30 \u03bcm wide",
         "function": "Food digestion, nutrient absorption & storage"
       }
     }
@@ -104,7 +104,7 @@
   "data": {
     "pharynx": {
       "anatomy": {
-        "desc": "Bi-lobed muscular pump; grinds bacteria ~200\u00d7/min. Contains grinder (pm7) and two isthmus regions.",
+        "desc": "Muscular pump; pumps bacteria ~200\u00d7/min. Corpus, isthmus and terminal bulb with a cuticular grinder (pm7).",
         "tags": [
           "muscle",
           "grinder",
@@ -112,11 +112,11 @@
         ]
       },
       "genetics": {
-        "desc": "pha-4/FOXA specifies pharynx fate. eat-4 fills glutamate vesicles. mec-7 mechanosensory neurons.",
+        "desc": "pha-4/FOXA specifies pharynx fate. eat-4 fills glutamate vesicles. eat-2 nicotinic receptor drives fast pumping.",
         "tags": [
           "pha-4",
           "eat-4",
-          "mec-7",
+          "eat-2",
           "FOXA"
         ]
       },
@@ -131,7 +131,7 @@
     },
     "nerve": {
       "anatomy": {
-        "desc": "302-neuron neuropil encircling the pharynx. Fully mapped connectome (White 1986; revised 2019).",
+        "desc": "Neuropil encircling the pharynx; ~180 of the 302 neurons project into it. Fully mapped connectome (White 1986; revised 2019).",
         "tags": [
           "connectome",
           "302 neurons",
@@ -318,7 +318,7 @@
       "type": "fluorescence",
       "modality": "Widefield",
       "mag": "60\u00d7",
-      "desc": "BODIPY C12 fatty acid incorporation marks lipid droplets in intestinal cells. Nuclear DAPI counterstain.",
+      "desc": "BODIPY 493/503 staining of fixed worms marks lipid droplets in intestinal cells. Nuclear DAPI counterstain.",
       "image": "procedural:bodipy",
       "video": null,
       "regions": [
@@ -377,8 +377,8 @@
     {
       "id": "emb",
       "name": "Embryonic",
-      "desc": "Cell divisions create 302 neurons. 380 minutes of development. Pharynx and basic organs form.",
-      "duration": "0-6 hrs",
+      "desc": "Cell divisions build the 558-cell hatchling, including 222 of the 302 neurons. Pharynx and basic organs form.",
+      "duration": "~14 hrs",
       "tags": [
         "Cell division",
         "Neurogenesis"
@@ -388,8 +388,8 @@
     {
       "id": "l1",
       "name": "Larval Stage 1 (L1)",
-      "desc": "Growth by cell division. First feeding begins. Intestinal system becomes active with ~35 cells.",
-      "duration": "12 hrs",
+      "desc": "Hatchling starts feeding. Intestine (20 cells) becomes active. Postembryonic neurons begin to be born.",
+      "duration": "~12 hrs",
       "tags": [
         "Growth",
         "Feeding"
@@ -399,8 +399,8 @@
     {
       "id": "l2",
       "name": "Larval Stage 2 (L2)",
-      "desc": "Continued growth. Gonad begins development. Nerve ring connections established.",
-      "duration": "24 hrs",
+      "desc": "Continued growth and molting. Gonad primordium elongates. Under stress, larvae can divert into the long-lived dauer stage.",
+      "duration": "~8 hrs",
       "tags": [
         "Development"
       ],
@@ -408,9 +408,9 @@
     },
     {
       "id": "l3",
-      "name": "Larval Stage 3 (L3)",
-      "desc": "Sexual organs develop. Vulva forms (6 cells). ~1000 oocytes begin meiosis.",
-      "duration": "36 hrs",
+      "name": "Larval Stages 3-4 (L3/L4)",
+      "desc": "L3: vulval precursors P5.p-P7.p are induced and gonad arms migrate. L4: vulva and uterus form; the germline makes ~300 sperm before switching to oocytes in the adult.",
+      "duration": "~18 hrs",
       "tags": [
         "Sexual differentiation"
       ],
@@ -429,7 +429,7 @@
     {
       "id": "senesce",
       "name": "Senescence",
-      "desc": "Reproduction declines. Lipids accumulate. Aging begins. Lifespan ~20 days.",
+      "desc": "Reproduction declines. Yolk accumulates in the body cavity. Aging begins. Lifespan ~20 days.",
       "duration": "4+ days",
       "tags": [
         "Aging"
@@ -454,7 +454,7 @@
         {
           "id": "s2",
           "title": "Mount Specimen",
-          "desc": "Transfer worm to agarose pad with anesthetic (0.1% tricaine)",
+          "desc": "Transfer worm to agarose pad with anesthetic (e.g. 10 mM levamisole or sodium azide)",
           "duration": "5 min",
           "viz": "mount"
         },
@@ -483,14 +483,14 @@
         {
           "id": "s1",
           "title": "EMS Mutagenesis",
-          "desc": "Treat P0 males with 0.5M EMS for 4 hours",
+          "desc": "Treat L4 hermaphrodites with 50 mM EMS for 4 hours",
           "duration": "5 hrs",
           "viz": "mutagen"
         },
         {
           "id": "s2",
-          "title": "F1 Cross",
-          "desc": "Cross mutagenized males to wild-type females",
+          "title": "F1 Selfing",
+          "desc": "Pick F1 hermaphrodites singly and let them self-fertilize",
           "duration": "24 hrs",
           "viz": "cross"
         },
@@ -504,7 +504,7 @@
         {
           "id": "s4",
           "title": "Mapping & Sequencing",
-          "desc": "Map mutations by 3-point cross and sequence candidate genes",
+          "desc": "Map with Hawaiian SNPs and find the mutation by whole-genome sequencing",
           "duration": "2-4 weeks",
           "viz": "map"
         }
