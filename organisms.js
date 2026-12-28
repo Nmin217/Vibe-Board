@@ -74,37 +74,67 @@ function getZoomTier(zoom){
 // microscopy-tiers.js reports where it drew each labelled structure
 // (Microscopy.tierAnchors), so a hotspot is only shown when its structure is
 // really in the picture, and always lands on it. `org` limits a fact to the
-// worm ('animal') or the plant. Descriptions are "did you know" facts rather
+// worm, plant or fly (an organism's model.type; a list means several). Descriptions are "did you know" facts rather
 // than textbook copy -- meant to be fun to click through.
 const TIER_HOTSPOTS = {
   tissue: [
+    { label: 'Kenyon cell bodies', org: 'fly', color: '#5be06a',
+      fact: "Each green ring is the cell body of a Kenyon cell, a memory neuron. About 2,000 of them pack in above each mushroom body. The bodies are tiny, only about 3–5 µm across, because almost all of a fly neuron is its wiring." },
+    { label: 'Calyx', org: 'fly', color: '#ff7ad9',
+      fact: "This is the calyx, where smell signals reach the memory cells. Each round spot is a 'microglomerulus': one big incoming nerve ending, ringed by the claw-like fingers of many Kenyon cells." },
+    { label: 'Ommatidium lens', org: 'fly', color: '#ff6a50',
+      fact: "Each dome is the lens of one ommatidium, about 16 µm wide. Hexagons pack together with no gaps, which is why honeycombs use the same shape." },
+    { label: 'Eye bristle', org: 'fly', color: '#ffcf5c',
+      fact: "The hairs between the lenses are touch sensors, each with its own nerve cell. They tell the fly when dust lands on its eye, and it wipes it off with its front legs." },
+    { label: 'Eve stripe', org: 'fly', color: '#ff6b4a',
+      fact: "Even-skipped is a protein that switches other genes on and off, so it sits inside the nuclei. Embryos with no working copy lose segments. In weaker mutants it is the even-numbered ones, which gave the gene its name." },
+    { label: 'Nuclei (DAPI)', org: 'fly', color: '#7f9cff',
+      fact: "At first the fly embryo is one giant cell with thousands of nuclei sharing the same fluid. Only at about 3 hours do membranes grow in between them to make about 6,000 separate cells." },
+    { label: 'Cell body rind', org: 'fly', color: '#7f9cff',
+      fact: "In a fly's brain all the cell bodies sit in a rind on the outside, wrapped by glia. No connections are made here: each cell sends one fibre inward, and all the wiring happens inside." },
+    { label: 'Neuropil', org: 'fly', color: '#ffb37a',
+      fact: "Neuropil is a dense felt of nerve fibres and synapses. Many of the branches are thinner than a tenth of a micrometre, which is why mapping the brain needed an electron microscope." },
     { label: 'Cell wall', org: 'plant', color: '#ffcf5c',
       fact: "Plant cells build their own rigid armor out of cellulose — the same molecule that makes cotton and paper. Stiffened with lignin in wood, it lets a tree stand 300 feet tall without a skeleton." },
-    { label: 'Cell membrane', org: 'animal', color: '#ffcf5c',
+    { label: 'Cell membrane', org: 'worm', color: '#ffcf5c',
       fact: "Unlike a plant cell, this one has no rigid wall — just a flexible membrane. That's exactly why animal cells (and this worm's) can squish, change shape, and even crawl." },
     { label: 'Nucleus', org: 'plant', color: '#7f9cff',
       fact: "Every cell you can see here is carrying a full copy of the genome — the complete instruction manual for building the whole plant, packed into something a few thousandths of a millimeter wide." },
-    { label: 'Nucleus', org: 'animal', color: '#7f9cff',
+    { label: 'Nucleus', org: 'worm', color: '#7f9cff',
       fact: "These are cells of the worm's intestine — just 20 cells long. Many have two nuclei, and each nucleus copies its genome again and again until it holds about 32 copies: extra DNA for a very busy cell." },
-    { label: 'Gut granules', org: 'animal', color: '#ffb37a',
+    { label: 'Gut granules', org: 'worm', color: '#ffb37a',
       fact: "These little granules are lysosome-related organelles packed into the worm's intestinal cells. They store things like zinc and glow blue under UV light, so they show up even without any stain." },
     { label: 'Vacuole', org: 'plant', color: '#8ee6c0',
       fact: "Most of a mature plant cell is one big water-filled vacuole — often 80–90% of its volume. Its water pressure (turgor) pushes against the wall and keeps the plant firm; lose it and the plant wilts." },
     { label: 'GFP signal', org: 'plant', color: '#3ddc73',
       fact: "Each green dot is a protein tagged with Green Fluorescent Protein, originally from a jellyfish. Its glow shows exactly where in the living cell that protein goes." },
-    { label: 'Lipid droplets', org: 'animal', color: '#d4ff5c',
+    { label: 'Lipid droplets', org: 'worm', color: '#d4ff5c',
       fact: "The worm stores fat in droplets inside its intestinal cells. Fat-storage genes found in worms often have counterparts in humans, which is why they're used to study obesity." }
   ],
   cell: [
-    { label: 'Nucleus', org: 'animal', color: '#7f9cff',
+    { label: 'Nucleus', org: 'fly', color: '#7f9cff',
+      fact: "Uncoiled, the DNA of one copy of the fly's genome (about 180 million letters) would stretch about 6 cm, or 12 cm for both copies: far longer than the whole fly." },
+    { label: 'Kenyon cell', org: 'fly', color: '#5be06a',
+      fact: "The thin green ring is the cell's outer membrane, marked with a GFP that sticks to membranes. In a neuron this small the nucleus takes up most of the cell body." },
+    { label: 'Corneal lens', org: 'fly', color: '#ff6a50',
+      fact: "This one lens feeds light to eight light-sensing cells underneath. The fly's brain combines signals from neighbouring lenses that look at the same spot, which gives a brighter image in dim light." },
+    { label: 'Corneal nipples', org: 'fly', color: '#8ee6c0',
+      fact: "The lens is covered in bumps about 200 nm apart, smaller than the wavelength of light. They cut down reflections, and engineers copy the idea for anti-glare coatings." },
+    { label: 'Bristle socket', org: 'fly', color: '#ffcf5c',
+      fact: "The bristle sits in a flexible socket. Bending it pulls on a nerve cell at its base, which fires almost at once." },
+    { label: 'Eve-positive nucleus', org: 'fly', color: '#ff6b4a',
+      fact: "This nucleus is making Even-skipped, while its neighbour a few cells away is not. The difference comes from amounts of just a few proteins, some placed in the egg by the mother." },
+    { label: 'Synapse (T-bar)', org: 'fly', color: '#ff9dbc',
+      fact: "The dark T-shaped spot is a T-bar, where a fly neuron releases its chemical signal. A single fly synapse usually speaks to several partners at once." },
+    { label: 'Nucleus', org: 'worm', color: '#7f9cff',
       fact: "Uncoiled, the DNA in a single copy of the worm's genome would stretch about 3 cm (about 7 cm for both sets) — thousands of times wider than the cell. A human nucleus holds about 2 m." },
     { label: 'Nucleus', org: 'plant', color: '#7f9cff',
       fact: "Uncoiled, the DNA in this nucleus (two copies of the 135-million-letter genome) would stretch about 9 cm — thousands of times longer than the cell itself." },
-    { label: 'Cell membrane', org: 'animal', color: '#ffcf5c',
+    { label: 'Cell membrane', org: ['worm', 'fly'], color: '#ffcf5c',
       fact: "A cell membrane is only about 5–10 nanometers thick. Stack 10,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." },
     { label: 'Cell wall', org: 'plant', color: '#ffcf5c',
       fact: "Plant cells build their own rigid armor out of cellulose, giving them that characteristic rectangular, tightly-packed look under a microscope." },
-    { label: 'Gut granules', org: 'animal', color: '#ffb37a',
+    { label: 'Gut granules', org: 'worm', color: '#ffb37a',
       fact: "Gut granules are the worm's version of lysosomes. They're refractile, so under DIC they look like shiny beads crowding the cytoplasm." },
     { label: 'Vacuole', org: 'plant', color: '#8ee6c0',
       fact: "The vacuole pushes the cytoplasm into a thin layer against the wall. Thin cytoplasmic strands cross it, holding the nucleus in place and carrying streaming organelles." },
@@ -130,15 +160,21 @@ const TIER_HOTSPOTS = {
       fact: "The gaps in the envelope are nuclear pores — huge gates built from about 30 different proteins, each used many times over. RNA leaves and proteins enter through them." },
     { label: 'Nucleolus', color: '#ffd23c',
       fact: "The nucleolus isn't wrapped in its own membrane at all — it's a dense clump of proteins and RNA that forms around the genes for ribosomal RNA, where the cell builds its ribosomes." },
-    { label: 'Heterochromatin', org: 'animal', color: '#8fb3ff',
+    { label: 'Heterochromatin', org: ['worm', 'fly'], color: '#8fb3ff',
       fact: "Dark patches along the envelope are heterochromatin: tightly packed DNA, mostly switched-off genes and repeats. Paler euchromatin is where active genes are read." },
     { label: 'Chromocenter', org: 'plant', color: '#8fb3ff',
       fact: "These dark clumps are chromocenters: each chromosome's centromere region, packed tight. Arabidopsis nuclei show up to ten of them." }
   ],
   chromosome: [
-    { label: 'Bivalent', org: 'animal', color: '#ff9dbc',
+    { label: 'Polytene chromosome', org: 'fly', color: '#8fb3ff',
+      fact: "A giant chromosome from a larva's salivary gland. It copied its DNA about 10 times without splitting, so roughly 1,000 strands lie side by side in register. The stripes were the first detailed gene maps." },
+    { label: 'Metaphase set', org: 'fly', color: '#ff9dbc',
+      fact: "The full normal set from a dividing brain cell, at the same scale: 4 pairs (2n = 8). Two pairs are V-shaped, one pair is rods (the X chromosomes; this is a female) and one pair is just dots." },
+    { label: 'Puff', org: 'fly', color: '#ffd23c',
+      fact: "A 'puff' is a stripe that has loosened because its genes are being read very actively. You can watch puffs come and go when the moulting hormone ecdysone arrives." },
+    { label: 'Bivalent', org: 'worm', color: '#ff9dbc',
       fact: "Before an egg cell divides, each pair of matching chromosomes is held together by a crossover. A C. elegans oocyte shows exactly six of these pairs: five autosomes plus the X (2n = 12)." },
-    { label: 'Holocentric chromosome', org: 'animal', color: '#8fb3ff',
+    { label: 'Holocentric chromosome', org: 'worm', color: '#8fb3ff',
       fact: "Worm chromosomes have no single centromere. Spindle fibres attach along their whole length — they're 'holocentric', so there's no pinched waist like in plant or human chromosomes." },
     { label: 'Centromere', org: 'plant', color: '#ff9dbc',
       fact: "The pinched waist where the two sister chromatids are held together. Arabidopsis centromeres are made of a 178-letter DNA sequence repeated thousands of times." },
@@ -153,17 +189,17 @@ const TIER_HOTSPOTS = {
     { label: 'Linker DNA', color: '#ff9dbc',
       fact: "Between nucleosomes runs a short stretch of bare linker DNA, usually a few dozen base pairs. How tightly beads pack here helps decide which genes can be read." },
     { label: 'DNA double helix', color: '#4d9eff',
-      fact: "DNA is only about 2 nm wide. Each base pair adds 0.34 nm, and the helix turns once every ~10.5 base pairs. Just 4 letters — A, T, G, C — spell out ~100 million positions in the worm and ~135 million in the plant." }
+      fact: "DNA is only about 2 nm wide. Each base pair adds 0.34 nm, and the helix turns once every ~10.5 base pairs. Just 4 letters — A, T, G, C — spell out ~100 million positions in the worm, ~135 million in the plant and ~180 million in the fly." }
   ]
 };
 
 // Hotspots for a tier, positioned on the structures the current scene drew.
 // `anchors` comes from Microscopy.tierAnchors; without it there are none.
-function getTierHotspots(tierId, isPlant, anchors){
+function getTierHotspots(tierId, orgType, anchors){
   const list = TIER_HOTSPOTS[tierId];
   if(!list || !anchors) return null;
-  const org = isPlant ? 'plant' : 'animal', seen = new Set();
-  return list.filter(f => (!f.org || f.org === org) && anchors[f.label] && !seen.has(f.label) && seen.add(f.label))
+  const seen = new Set();
+  return list.filter(f => (!f.org || [].concat(f.org).includes(orgType)) && anchors[f.label] && !seen.has(f.label) && seen.add(f.label))
     .map(f => ({ ...f, ...anchors[f.label] }));
 }
 
@@ -781,12 +817,9 @@ function applyMicroscopyPostFX(ctx, sourceCanvas, w, h, mod){
   ctx.restore();
 }
 
-const ProceduralImages = {
-  dic(ctx, w, h, tier){ dispatchProceduralTier(ctx, w, h, tier, 'dic'); },
-  gfp(ctx, w, h, tier){ dispatchProceduralTier(ctx, w, h, tier, 'gfp'); },
-  bodipy(ctx, w, h, tier){ dispatchProceduralTier(ctx, w, h, tier, 'bodipy'); },
-  em(ctx, w, h, tier){ dispatchProceduralTier(ctx, w, h, tier, 'em'); }
-};
+// Image keys that work for any organism; an organism type can add its own by
+// registering a scene (see microscopy-fly.js).
+const GENERIC_IMAGE_MODS = ['dic', 'gfp', 'bodipy', 'em'];
 
 
 const ImageCache = {
@@ -809,10 +842,13 @@ function getProceduralCanvas(key, w, h, tier){
   const ck = key + '_' + w + 'x' + h + '_' + tierId + '_' + orgId;
   if(ImageCache.get(ck)) return ImageCache.get(ck);
   const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const fn = ProceduralImages[key.split(':').pop()] || ProceduralImages.dic;
+  const orgType = (typeof currentOrg !== 'undefined' && currentOrg && currentOrg.model) ? currentOrg.model.type : null;
+  let mod = key.split(':').pop();
+  const known = GENERIC_IMAGE_MODS.includes(mod) || (typeof Microscopy !== 'undefined' && Microscopy.has(orgType, mod));
+  if(!known) mod = 'dic';
   const prevRand = _rand;
   _rand = (typeof Microscopy !== 'undefined') ? Microscopy.makeRng(key + '|' + tierId + '|' + orgId) : Math.random;
-  try{ fn(c.getContext('2d'), w, h, tier); }
+  try{ dispatchProceduralTier(c.getContext('2d'), w, h, tier, mod); }
   finally{ _rand = prevRand; }
   ImageCache.set(ck, c);
   return c;

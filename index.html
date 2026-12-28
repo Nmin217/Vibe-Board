@@ -52,6 +52,7 @@
           <div class="ctrl-btn" id="auto-btn" onclick="toggleAuto()" title="Auto-rotate">↻</div>
           <div class="ctrl-btn" id="wire-btn" onclick="toggleWire()" title="Toggle shading">◐</div>
         </div>
+        <button class="brain-view-btn" id="brain-view-btn" onclick="setBrainView(!brainViewActive)" style="display:none"></button>
         <div class="mode-bar">
           <div class="mode-chip active" id="chip-anatomy" onclick="setMode('anatomy')">👁 Anatomy</div>
           <div class="mode-chip" id="chip-genetics" onclick="setMode('genetics')">🧬 Genetics</div>
@@ -212,12 +213,12 @@
     <div style="font-size:72px;margin-bottom:20px">🔬</div>
     <h1 style="font-size:42px;margin:0 0 20px 0;font-weight:300;letter-spacing:2px">Model Organism Explorer</h1>
     <p style="font-size:16px;color:#aaa;margin:0 0 40px 0;line-height:1.8">
-      An interactive journey through the cellular worlds of <strong>C. elegans</strong> and <strong>Arabidopsis thaliana</strong>.<br>
+      An interactive journey through the cellular worlds of <strong>C. elegans</strong>, <strong>Arabidopsis thaliana</strong> and the <strong>fruit fly</strong>.<br>
       Explore anatomy in stunning 3D, examine living cells through the microscope, trace life cycles, and discover the experimental techniques that reveal nature's secrets.
     </p>
     
     <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:30px;margin:30px 0;text-align:left">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;font-size:13px">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;font-size:13px">
         <div>
           <div style="font-size:24px;margin-bottom:8px">🐛</div>
           <strong>C. elegans</strong><br>
@@ -227,6 +228,11 @@
           <div style="font-size:24px;margin-bottom:8px">🌱</div>
           <strong>Arabidopsis</strong><br>
           <span style="color:#999;font-size:12px">The model plant for understanding growth, development, and how plants sense their environment.</span>
+        </div>
+        <div>
+          <div style="font-size:24px;margin-bottom:8px">🪰</div>
+          <strong>Fruit fly</strong><br>
+          <span style="color:#999;font-size:12px">Over a century of genetics, and a brain whose wiring is fully mapped: 139,255 neurons. Go inside it.</span>
         </div>
       </div>
     </div>
@@ -266,8 +272,13 @@
 </script>
 <script src="microscopy.js"></script>
 <script src="microscopy-tiers.js"></script>
+<script src="microscopy-fly.js"></script>
 <script src="organisms.js"></script>
+<script src="sculpt.js"></script>
+<script src="worm-plant.js"></script>
+<script src="fly.js"></script>
 <script src="app.js"></script>
+<script src="cell-models.js"></script>
 <script src="deepzoom.js"></script>
 <script src="timelapse.js"></script>
 </body>

@@ -447,6 +447,7 @@ function organelleScene(plant){
 }
 Microscopy.registerTier('organelle', 'worm', '*', organelleScene(false));
 Microscopy.registerTier('organelle', 'plant', '*', organelleScene(true));
+Microscopy.registerTier('organelle', 'fly', '*', organelleScene(false));
 
 /* ============================================================
    NUCLEUS tier (TEM): one interphase nucleus
@@ -491,6 +492,7 @@ function nucleusScene(plant){
 }
 Microscopy.registerTier('nucleus', 'worm', '*', nucleusScene(false));
 Microscopy.registerTier('nucleus', 'plant', '*', nucleusScene(true));
+Microscopy.registerTier('nucleus', 'fly', '*', nucleusScene(false));
 
 /* ============================================================
    CHROMOSOME tier (DAPI fluorescence)
@@ -539,6 +541,7 @@ function plantSpread(F){
   }));
   return out;
 }
+Object.assign(L, { drawNucleusEM, chromatid, umFrame, umPerPx, at, DAPI }); // for microscopy-fly.js
 Microscopy.registerTier('chromosome', 'worm', '*', {
   technique: 'DAPI fluorescence',
   frame: umFrame(8), umPerPx: umPerPx(8),

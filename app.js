@@ -8,7 +8,7 @@ let render3DNeeded = true;      // Flag: does 3D need rendering?
 let animationFrameId = null;    // Track animation frame ID to cancel it
 let activeHs = null;
 let kioskMode = false;
-const APP_VERSION = 'v50'; // shown in the top bar -- bump together with CHANGELOG.md
+const APP_VERSION = 'v54'; // shown in the top bar -- bump together with CHANGELOG.md
 
 /* ============================================================
    FULLSCREEN / KIOSK
@@ -72,7 +72,7 @@ document.getElementById('explore-panel').addEventListener('click', e => {
 /* ============================================================
    WEBGL 3D ENGINE (Three.js) — real geometry, real lighting
    ============================================================ */
-let renderer, scene, camera, controls;
+let renderer, scene, camera, controls, sunLight, groundMesh, pace3d;
 let orgGroup = null;          // current organism's 3D group
 let hotspotPositions = {};    // structure id -> THREE.Vector3, for picking the nearest one
 let autoRotate = false;
@@ -98,50 +98,37 @@ const domCache = {
 
 function initWebGL(){
   const canvas = document.getElementById('gl-canvas');
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(1); // Capped at 1x -- 1.5x was costing ~2.25x the pixel-shading
-                              // work for a barely-visible sharpness gain on a kiosk display
-                              // viewed from a few feet away; this is the single biggest CPU lever.
-  renderer.shadowMap.enabled = false; // Disable shadows for better performance on kiosk
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(1); // 1x with smoothed edges: more pixels cost far more and barely show
+                              // on a kiosk display viewed from a few feet away.
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x080c12);
-  scene.fog = new THREE.Fog(0x080c12, 6, 16);
-
   camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
   camera.position.set(0, 0.6, 4.2);
 
-  // Lighting rig: key + fill, so the model still reads as solid 3D from any angle.
-  // (Previously had a 3rd "rim" light too -- with MeshLambertMaterial, every extra
-  // light is a full extra per-pixel lighting pass across the whole scene, so cutting
-  // this to 2 lights + ambient meaningfully reduces shading cost with barely any
-  // visible difference, since Lambert has no specular highlight to show it off anyway.)
-  const key = new THREE.DirectionalLight(0xffffff, 2.4);
-  key.position.set(3, 4, 4);
-  key.castShadow = true;
-  key.shadow.mapSize.set(1024, 1024);
-  scene.add(key);
+  // Soft-box reflections, backdrop and lights (shared look: sculpt.js).
+  // Only the camera moves, so shadows are drawn once per model, not per frame.
+  pace3d = Sculpt.pacer(renderer);
+  sunLight = Sculpt.studio(renderer, scene);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.shadowMap.autoUpdate = false;
+  sunLight.castShadow = true;
+  sunLight.shadow.mapSize.set(2048, 2048);
+  Object.assign(sunLight.shadow.camera, { left: -2.6, right: 2.6, top: 2.6, bottom: -2.6, near: 0.5, far: 14 });
+  sunLight.shadow.normalBias = 0.012;
+  sunLight.shadow.radius = 4;
 
-  const fill = new THREE.DirectionalLight(0xbdd4ff, 1.1);
-  fill.position.set(-4, 0, 3);
-  scene.add(fill);
-
-  const ambient = new THREE.AmbientLight(0x4a5568, 0.65);
-  scene.add(ambient);
-
-  // Ground shadow catcher (subtle, helps depth perception)
-  const groundGeo = new THREE.PlaneGeometry(20, 20);
-  const groundMat = new THREE.ShadowMaterial({ opacity: 0.28 });
-  const ground = new THREE.Mesh(groundGeo, groundMat);
-  ground.rotation.x = -Math.PI / 2;
-  ground.position.y = -1.55;
-  ground.receiveShadow = true;
-  scene.add(ground);
+  // Catches the shadow under a model that stands on something
+  groundMesh = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: 0.5 }));
+  groundMesh.rotation.x = -Math.PI / 2;
+  groundMesh.receiveShadow = true;
+  scene.add(groundMesh);
 
   controls = new OrbitControlsLite(camera, canvas);
   controls.target.set(0, 0, 0);
-  controls.minDistance = 1.8;
+  controls.minDistance = 1;
   controls.maxDistance = 9;
 
   glReady = true;
@@ -160,7 +147,7 @@ function OrbitControlsLite(camera, domElement){
   this.minDistance = 1; this.maxDistance = 20;
   let spherical = { radius: 4.2, theta: 0.6, phi: 1.25 }; // theta=azimuth, phi=polar
   let dragging = false, panning = false, lastX = 0, lastY = 0;
-  let velTheta = 0, velPhi = 0;
+  let velTheta = 0, velPhi = 0, lastMoveT = 0;
   let pinchDist = 0, panMidX = 0, panMidY = 0;
 
   function updateCamera(){
@@ -189,13 +176,19 @@ function OrbitControlsLite(camera, domElement){
   function onMove(x, y){
     if(!dragging) return;
     const dx = x - lastX, dy = y - lastY;
-    velTheta = -dx * 0.006; velPhi = -dy * 0.006;
+    velTheta = -dx * 0.006; velPhi = -dy * 0.006; lastMoveT = performance.now();
     spherical.theta += velTheta;
     spherical.phi = Math.max(0.25, Math.min(Math.PI - 0.25, spherical.phi + velPhi));
     lastX = x; lastY = y;
     updateCamera();
   }
-  function onUp(){ dragging = false; panning = false; }
+  function onUp(){
+    if(dragging){
+      glideT = performance.now();
+      if(glideT - lastMoveT > 80) velTheta = velPhi = 0; // held still before letting go: no glide
+    }
+    dragging = false; panning = false;
+  }
 
   domElement.addEventListener('contextmenu', e => e.preventDefault()); // so right-drag-to-pan doesn't pop the browser menu
   domElement.addEventListener('mousedown', e => {
@@ -250,15 +243,17 @@ function OrbitControlsLite(camera, domElement){
     ensure3DAnimating();
   }, { passive: false });
 
-  this.dampen = function(){
-    if(!dragging && (Math.abs(velTheta) > 0.0001 || Math.abs(velPhi) > 0.0001)){
-      velTheta *= 0.92; velPhi *= 0.92;
-      spherical.theta += velTheta;
-      spherical.phi = Math.max(0.25, Math.min(Math.PI - 0.25, spherical.phi + velPhi));
-      updateCamera();
-      return true;
-    }
-    return false;
+  // The glide after letting go. Timed by the clock, so it lasts equally long on
+  // slow screens, and it ends as soon as the movement is too small to see.
+  const GLIDE_MIN = 0.0015;
+  let glideT = 0;
+  this.dampen = function(now){
+    const steps = Math.min(8, Math.max(0.2, (now - glideT) / 16.7)); glideT = now;
+    const k = Math.pow(0.92, steps), travel = (1 - k) / 0.08;
+    spherical.theta += velTheta * travel;
+    spherical.phi = Math.max(0.25, Math.min(Math.PI - 0.25, spherical.phi + velPhi * travel));
+    velTheta *= k; velPhi *= k;
+    updateCamera();
   };
   this.autoRotateStep = function(speed){
     spherical.theta += speed;
@@ -268,27 +263,40 @@ function OrbitControlsLite(camera, domElement){
     spherical.radius = Math.max(self.minDistance, Math.min(self.maxDistance, spherical.radius * factor));
     updateCamera();
   };
-  // Back to the starting angle, moved back just far enough to fit `box`.
-  this.reset = function(box){
-    spherical = { radius: 3, theta: 0.6, phi: 1.25 };
+  // Back to the starting angle, moved back just far enough to fit `group`.
+  this.reset = function(group){
+    const box = new THREE.Box3().setFromObject(group), pts = samplePoints(group);
+    spherical = { radius: 2, theta: 0.6, phi: 1.25 };
     velTheta = 0; velPhi = 0;
     box.getCenter(self.target);
     const v = new THREE.Vector3();
     const fits = () => {
       updateCamera();
       camera.updateMatrixWorld(true);
-      for(let i = 0; i < 8; i++){
-        v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
-        if(Math.abs(v.x) > 0.94 || Math.abs(v.y) > 0.94) return false;
+      for(const p of pts){
+        v.copy(p).project(camera);
+        if(Math.abs(v.x) > 0.88 || v.y > 0.8 || v.y < -0.84 || (v.x > 0.66 && v.y < -0.42)) return false; // room for the buttons and the hint line
       }
       return true;
     };
-    while(!fits() && spherical.radius < self.maxDistance) spherical.radius += 0.1;
+    while(!fits() && spherical.radius < self.maxDistance) spherical.radius += 0.05;
   };
   this.isDragging = function(){ return dragging; };
-  this.hasMomentum = function(){ return !dragging && (Math.abs(velTheta) > 0.0001 || Math.abs(velPhi) > 0.0001); };
+  this.hasMomentum = function(){ return !dragging && (Math.abs(velTheta) > GLIDE_MIN || Math.abs(velPhi) > GLIDE_MIN); };
 
   updateCamera();
+}
+
+// About 150 points on each mesh, enough to measure a model's outline
+function samplePoints(group){
+  const out = [];
+  group.updateMatrixWorld(true);
+  group.traverse(o => {
+    if(!o.isMesh || o.isInstancedMesh) return;
+    const P = o.geometry.attributes.position, step = Math.max(1, Math.floor(P.count / 150));
+    for(let i = 0; i < P.count; i += step) out.push(new THREE.Vector3().fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld));
+  });
+  return out;
 }
 
 function onResize(){
@@ -310,12 +318,6 @@ window.addEventListener('resize', () => {
 });
 
 let lastRender3DTime = 0;
-const RENDER_3D_INTERVAL = 1000 / 30; // Cap actual draws at ~30fps -- halves render() calls
-                                        // during drag/auto-rotate/momentum, which is when CPU
-                                        // usage is highest. Camera/orbit state still updates on
-                                        // every raw input event, so dragging still feels responsive;
-                                        // only the on-screen redraw rate is throttled.
-
 const AMBIENT_MOTION_ENABLED = false; // Disabled per real-device testing: caused
                                         // noticeable lag, and the plant's whole-group
                                         // sway didn't read as organic movement anyway
@@ -375,21 +377,17 @@ function animate(now){
     needsRender = true;
   }
   
-  // Render when model is being dragged
-  if(controls.isDragging()) {
-    needsRender = true;
-  }
-  
   // Render if momentum is active (damping)
   if(controls.hasMomentum()) {
-    controls.dampen();
+    controls.dampen(now);
     needsRender = true;
   }
   
   const isActive = needsRender || render3DNeeded;
   const elapsed = now - lastRender3DTime;
 
-  if(isActive && elapsed >= RENDER_3D_INTERVAL) {
+  if(isActive || pace3d.settle(now)) {
+    if(isActive) pace3d.moving(now, 1000 / 60);
     renderer.render(scene, camera);
     render3DNeeded = false;
     lastRender3DTime = now;
@@ -415,12 +413,13 @@ function animate(now){
 // timer (which could otherwise miss the drag and leave the view frozen
 // until a page refresh).
 function ensure3DAnimating(){
+  render3DNeeded = true;
   if(currentView === '3d' && glReady && !animationFrameId){
     animationFrameId = requestAnimationFrame(animate);
   }
 }
 
-function resetView(){ controls.reset(new THREE.Box3().setFromObject(orgGroup)); render3DNeeded = true; ensure3DAnimating(); }
+function resetView(){ controls.reset(orgGroup); render3DNeeded = true; ensure3DAnimating(); }
 function zoom3d(factor){ controls.zoomBy(factor); render3DNeeded = true; ensure3DAnimating(); }
 function toggleAuto(){
   autoRotate = !autoRotate;
@@ -466,9 +465,9 @@ domCache.glCanvas.addEventListener('click', e => {
 domCache.glCanvas.addEventListener('pointermove', e => {
   if(e.pointerType !== 'mouse' || e.buttons) return;
   const now = performance.now();
-  if(now - _glHoverT < 80) return;
+  if(now - _glHoverT < 80 || render3DNeeded) return;
   _glHoverT = now;
-  domCache.glCanvas.style.cursor = structureAt3d(e.clientX, e.clientY) ? 'pointer' : '';
+  domCache.glCanvas.style.cursor = structureAt3d(e.clientX, e.clientY, true) ? 'pointer' : '';
 });
 function clear3dSelection(){
   activeHs = null;
@@ -495,7 +494,8 @@ const TEXTURE_SLOTS = ['map', 'bumpMap', 'normalMap', 'roughnessMap', 'metalness
   'emissiveMap', 'alphaMap', 'aoMap', 'displacementMap', 'clearcoatMap', 'transmissionMap'];
 function disposeObject3D(root){
   root.traverse(obj => {
-    if(obj.geometry) obj.geometry.dispose();
+    if(obj.isInstancedMesh) obj.dispose();
+    if(obj.geometry && !obj.geometry.userData.shared) obj.geometry.dispose(); // sculpted shapes are cached (sculpt.js)
     if(obj.material){
       (Array.isArray(obj.material) ? obj.material : [obj.material]).forEach(m => {
         TEXTURE_SLOTS.forEach(k => { if(m[k] && m[k].isTexture) m[k].dispose(); });
@@ -514,492 +514,12 @@ function clearOrgGroup(){
   scene.add(orgGroup);
 }
 
-/* Enhanced procedural cuticle texture with realistic annuli striations,
-   lateral alae ridges, and subtle lipid deposits seen in real C. elegans. */
-function buildWormCuticleTexture(){
-  const w = 2048, h = 512;
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
-  
-  // Base body color gradient (living tissue, slightly translucent appearance)
-  const base = ctx.createLinearGradient(0, 0, 0, h);
-  base.addColorStop(0, '#a8c978');    // dorsal (lighter)
-  base.addColorStop(0.5, '#9ab968');  // mid
-  base.addColorStop(1, '#88a850');    // ventral (slightly darker)
-  ctx.fillStyle = base;
-  ctx.fillRect(0, 0, w, h);
-  
-  // Circumferential annuli (cuticle rings ~1-2μm spacing)
-  ctx.globalAlpha = 0.18;
-  for(let x = 0; x < w; x += 5){
-    ctx.fillStyle = (x % 10 === 0) ? '#2a3a1a' : '#d4e89a';
-    ctx.fillRect(x, 0, 1.5, h);
-  }
-  
-  // Lateral alae (dorsal and ventral ridges)
-  ctx.globalAlpha = 0.25;
-  ctx.fillStyle = '#4a5a2a';
-  ctx.fillRect(0, h * 0.15, w, 4);
-  ctx.fillRect(0, h * 0.85, w, 4);
-  
-  // Faint medial lines
-  ctx.globalAlpha = 0.08;
-  ctx.fillStyle = '#3a4a1a';
-  ctx.fillRect(0, h * 0.45, w, 1);
-  ctx.fillRect(0, h * 0.55, w, 1);
-  
-  ctx.globalAlpha = 1;
-  
-  // Organic speckle noise (bacteria on cuticle, small debris, etc.)
-  for(let i = 0; i < 12000; i++){
-    const x = Math.random() * w, y = Math.random() * h;
-    const r = Math.random() * 1.8;
-    ctx.globalAlpha = Math.random() * 0.08;
-    ctx.fillStyle = Math.random() > 0.6 ? '#f0ffb0' : '#2a3a0a';
-    ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-  }
-  
-  ctx.globalAlpha = 1;
-  
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(8, 1);
-  if(THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
-}
-
-function buildWormBumpTexture(){
-  const w = 2048, h = 512;
-  const c = document.createElement('canvas'); c.width = w; c.height = h;
-  const ctx = c.getContext('2d');
-  ctx.fillStyle = '#888888';
-  ctx.fillRect(0, 0, w, h);
-  
-  // Annuli height map
-  for(let x = 0; x < w; x += 5){
-    ctx.fillStyle = (x % 10 === 0) ? '#404040' : '#b0b0b0';
-    ctx.fillRect(x, 0, 1.5, h);
-  }
-  
-  // Alae ridges (raised)
-  ctx.fillStyle = '#606060';
-  ctx.fillRect(0, h * 0.15, w, 4);
-  ctx.fillRect(0, h * 0.85, w, 4);
-  
-  // Fine organic noise
-  for(let i = 0; i < 8000; i++){
-    const x = Math.random() * w, y = Math.random() * h;
-    ctx.globalAlpha = Math.random() * 0.12;
-    ctx.fillStyle = Math.random() > 0.5 ? '#ffffff' : '#000000';
-    ctx.beginPath(); ctx.arc(x, y, Math.random() * 1.6, 0, Math.PI * 2); ctx.fill();
-  }
-  ctx.globalAlpha = 1;
-  
-  const tex = new THREE.CanvasTexture(c);
-  tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.repeat.set(8, 1);
-  return tex;
-}
-
-let organMeshes = {}; // Track mesh references for highlighting by hotspot ID
+// The model builders are in worm-plant.js and fly.js, on top of sculpt.js.
 let mutantViewActive = false; // Toggled by the Wild-type/Mutant switch in the 3D view
-
-function buildWormModel(targetGroup){
-  let grp = targetGroup;
-  if(!grp){ clearOrgGroup(); grp = orgGroup; }
-  organMeshes = {}; // Reset mesh tracking
-
-  // High-resolution body curve: realistic sinusoidal locomotion path
-  // C. elegans typically ~1mm long, ~70μm diameter (here scaled for visualization)
-  const segments = 128;
-  const pts = [];
-  for(let i = 0; i <= segments; i++){
-    const t = i / segments;
-    // Main locomotor wave: primary + secondary high-frequency undulation
-    const x = (t - 0.5) * 4.0;
-    const primary = Math.sin(t * Math.PI * 1.9) * 0.38 * (1 - t * 0.18);
-    const secondary = Math.sin(t * Math.PI * 8.2) * 0.008;
-    const y = primary + secondary;
-    const z = Math.sin(t * Math.PI * 3.3) * 0.12 + Math.sin(t * Math.PI * 9.5) * 0.006;
-    pts.push(new THREE.Vector3(x, y, z));
-  }
-  const curve = new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.25);
-
-  // Radius taper: head/tail fine, pharynx bulb, mid-body fuller
-  function radiusAt(t){
-    let r;
-    if(t < 0.02) r = THREE.MathUtils.lerp(0.001, 0.06, t / 0.02);
-    else if(t < 0.10) r = THREE.MathUtils.lerp(0.06, 0.145, (t - 0.02) / 0.08); // pharynx bulge -- kept subtle, close to body radius rather than a pronounced bulb
-    else if(t > 0.96) r = THREE.MathUtils.lerp(0.11, 0.0008, (t - 0.96) / 0.04);
-    else if(t > 0.89) r = THREE.MathUtils.lerp(0.135, 0.11, (t - 0.89) / 0.07); // tail taper
-    else r = 0.138 + Math.sin((t - 0.10) / 0.79 * Math.PI) * 0.028;
-    // Visible circumferential body rings (real C. elegans cuticular annuli) --
-    // strong enough to actually read in the silhouette, not just the flat
-    // texture map, so the body silhouette itself is clearly a ringed/
-    // segmented worm rather than a smooth continuous taper.
-    r += Math.sin(t * Math.PI * 48) * 0.006;
-    return r;
-  }
-
-  // Build tapered tube with high tessellation for smooth appearance
-  const tubularSegments = 130, radialSegments = 16;
-  const tubeGeo = new THREE.TubeGeometry(curve, tubularSegments, 1, radialSegments, false);
-  const posAttr = tubeGeo.attributes.position;
-  const normAttr = tubeGeo.attributes.normal;
-  
-  // Apply radial taper by displacing vertices
-  for(let i = 0; i <= tubularSegments; i++){
-    const t = i / tubularSegments;
-    const r = radiusAt(t);
-    const center = curve.getPoint(t);
-    for(let j = 0; j <= radialSegments; j++){
-      const idx = i * (radialSegments + 1) + j;
-      if(idx >= posAttr.count) continue;
-      const nx = normAttr.getX(idx), ny = normAttr.getY(idx), nz = normAttr.getZ(idx);
-      posAttr.setXYZ(idx, center.x + nx * r, center.y + ny * r, center.z + nz * r);
-    }
-  }
-  posAttr.needsUpdate = true;
-  tubeGeo.computeVertexNormals();
-
-  const cuticleMap = buildWormCuticleTexture();
-  const bumpMap = buildWormBumpTexture();
-
-  // Physically-based material mimicking translucent living tissue
-  const bodyMat = new THREE.MeshPhysicalMaterial({
-    map: cuticleMap,
-    bumpMap: bumpMap,
-    bumpScale: 0.008,
-    color: 0xffffff,
-    clearcoat: 0.10,
-    clearcoatRoughness: 0.6,
-    // (no `transmission`: any non-zero value forces three.js to render the
-    // whole scene an extra time every frame -- the 0.05 that was here cost
-    // that full pass for a barely visible effect, in all three 3D tabs.)
-    transparent: true,
-    opacity: 0.97,
-    side: THREE.FrontSide
-  });
-  bodyMat.emissive = new THREE.Color(0x1a2a0a);
-  bodyMat.emissiveIntensity = 0.08;
-
-  const bodyMesh = new THREE.Mesh(tubeGeo, bodyMat);
-  bodyMesh.name = 'body'; // reliable lookup for other views (Deep Zoom, time-lapse) that reuse this model
-  bodyMesh.castShadow = true;
-  bodyMesh.receiveShadow = true;
-  grp.add(bodyMesh);
-
-  // Subsurface scattering shell (thin, translucent outer layer)
-  const glowGeo = tubeGeo.clone();
-  const glowMat = new THREE.MeshBasicMaterial({
-    color: 0xb8e070,
-    transparent: true,
-    opacity: 0.04,
-    side: THREE.BackSide,
-    depthWrite: false
-  });
-  const glowMesh = new THREE.Mesh(glowGeo, glowMat);
-  glowMesh.scale.setScalar(1.04);
-  grp.add(glowMesh);
-
-  // Internal organs as real 3D meshes positioned along the curve
-  function ptAt(t){ return curve.getPoint(t); }
-
-  // Pharynx — bi-lobed capsule near head
-  const pharynxGeo = new THREE.CapsuleGeometry(0.07, 0.22, 4, 8);
-  const pharynxMat = new THREE.MeshLambertMaterial({ 
-    color: 0xd9a838,
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const pharynx = new THREE.Mesh(pharynxGeo, pharynxMat);
-  pharynx.name = 'pharynx';  // ID for highlighting
-  pharynx.position.copy(ptAt(0.14)); pharynx.rotation.z = Math.PI / 2;
-  pharynx.castShadow = true;
-  grp.add(pharynx);
-
-  // Nerve ring — torus around the pharynx
-  const nerveGeo = new THREE.TorusGeometry(0.085, 0.018, 10, 24);
-  const nerveMat = new THREE.MeshLambertMaterial({ 
-    color: 0x9088e8, 
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const nerve = new THREE.Mesh(nerveGeo, nerveMat);
-  nerve.name = 'nerve';  // ID for highlighting
-  nerve.position.copy(ptAt(0.20)); nerve.rotation.y = Math.PI / 2;
-  grp.add(nerve);
-
-  // Intestine — tapered tube following body curve from 0.22 to 0.85
-  const gutPts = [];
-  for(let i = 0; i <= 24; i++){
-    const t = 0.22 + (i / 24) * (0.85 - 0.22);
-    gutPts.push(ptAt(t));
-  }
-  const gutCurve = new THREE.CatmullRomCurve3(gutPts);
-  const gutGeo = new THREE.TubeGeometry(gutCurve, 26, 0.075, 8, false);
-  const gutMat = new THREE.MeshLambertMaterial({ 
-    color: 0xd6863a, 
-    transparent: true, 
-    opacity: 0.85,
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const gut = new THREE.Mesh(gutGeo, gutMat);
-  gut.name = 'intestine';  // ID for highlighting
-  gut.castShadow = true;
-  grp.add(gut);
-
-  // Gonad arms — two curved tubes (U-shaped)
-  [[-0.08, 0.16], [-0.08, -0.16]].forEach(([zOff, yOff]) => {
-    const gp = [];
-    for(let i = 0; i <= 16; i++){
-      const t = 0.35 + (i / 16) * 0.35;
-      const base = ptAt(t);
-      gp.push(new THREE.Vector3(base.x, base.y + yOff * Math.sin(i/16*Math.PI), base.z + zOff));
-    }
-    const gCurve = new THREE.CatmullRomCurve3(gp);
-    const gGeo = new THREE.TubeGeometry(gCurve, 16, 0.045, 6, false);
-    const gMat = new THREE.MeshLambertMaterial({ 
-      color: 0xdcd4a8, 
-      transparent: true, 
-      opacity: 0.75,
-      emissive: 0x000000,
-      emissiveIntensity: 0
-    });
-    const gMesh = new THREE.Mesh(gGeo, gMat);
-    gMesh.name = 'gonad';  // ID for highlighting
-    grp.add(gMesh);
-  });
-
-  // Vulva — small sphere mid-body ventral
-  const vulvaGeo = new THREE.SphereGeometry(0.045, 8, 8);
-  const vulvaMat = new THREE.MeshLambertMaterial({ 
-    color: 0xc8926a,
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const vulva = new THREE.Mesh(vulvaGeo, vulvaMat);
-  vulva.name = 'vulva';  // ID for highlighting
-  vulva.position.copy(ptAt(0.52)).add(new THREE.Vector3(0, -0.1, 0));
-  grp.add(vulva);
-
-  // MUTANT PHENOTYPE: Multivulva (Muv) -- a real, famous C. elegans phenotype
-  // caused by hyperactive let-60/Ras signaling (Ras is mutated in many human
-  // cancers). Instead of one vulva, extra vulva-like protrusions form
-  // along the ventral body. Purely visual/additive -- doesn't touch the real
-  // 'vulva' hotspot mesh above, just adds extra bumps nearby when toggled on.
-  if(mutantViewActive){
-    const muvMat = new THREE.MeshLambertMaterial({
-      color: 0xd9705a, emissive: 0x000000, emissiveIntensity: 0
-    });
-    [0.36, 0.46, 0.60].forEach(t => {
-      const bump = new THREE.Mesh(new THREE.SphereGeometry(0.036, 8, 8), muvMat);
-      bump.name = 'muv-bump';
-      bump.position.copy(ptAt(t)).add(new THREE.Vector3(0, -0.095, 0));
-      grp.add(bump);
-    });
-  }
-
-  grp.userData.curve = curve;
-  grp.userData.ptAt = ptAt;
-
-  // Position hotspots using actual mesh-space coordinates along curve
-  return {
-    pharynx: ptAt(0.14),
-    nerve: ptAt(0.20),
-    gonad: ptAt(0.45).clone().add(new THREE.Vector3(0, 0.05, 0)),
-    vulva: ptAt(0.52).clone().add(new THREE.Vector3(0, -0.1, 0)),
-    intestine: ptAt(0.62)
-  };
-}
-
-function buildPlantModel(targetGroup){
-  let grp = targetGroup;
-  if(!grp){ clearOrgGroup(); grp = orgGroup; }
-
-  const positions = {};
-
-  // Soil disc
-  const soilGeo = new THREE.CylinderGeometry(0.9, 1.0, 0.12, 16);
-  const soilMat = new THREE.MeshLambertMaterial({ color: 0x4a3a22, });
-  const soil = new THREE.Mesh(soilGeo, soilMat);
-  soil.position.y = -1.15;
-  soil.receiveShadow = true;
-  grp.add(soil);
-
-  // Primary root (tapered cylinder, going down into soil)
-  // MUTANT PHENOTYPE: short-root (shr) -- a well-known Arabidopsis mutant. Loss of
-  // SHORT-ROOT (a GRAS-family transcription factor required for the ground tissue
-  // radial pattern) is needed for the endodermis and for keeping the root
-  // meristem alive; without it the root stops growing early. Visually: a short
-  // root instead of the long, branched wild-type root system.
-  const rootCurve = mutantViewActive
-    ? new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, -1.1, 0),
-        new THREE.Vector3(0.01, -1.22, 0.005),
-        new THREE.Vector3(0, -1.32, 0)
-      ])
-    : new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, -1.1, 0),
-        new THREE.Vector3(0.02, -1.5, 0.01),
-        new THREE.Vector3(-0.02, -1.9, -0.01),
-        new THREE.Vector3(0, -2.3, 0)
-      ]);
-  const rootGeo = new THREE.TubeGeometry(rootCurve, mutantViewActive ? 10 : 20, mutantViewActive ? 0.06 : 0.045, 6, false);
-  const rootMat = new THREE.MeshLambertMaterial({ 
-    color: 0xb8966a,
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const root = new THREE.Mesh(rootGeo, rootMat);
-  root.name = 'root';  // ID for highlighting
-  root.castShadow = true;
-  grp.add(root);
-  positions.root = rootCurve.getPoint(mutantViewActive ? 0.6 : 0.4);
-
-  // Lateral roots (wild-type only -- shr mutants essentially lack an elaborated
-  // lateral root system, part of what makes the phenotype so visually striking)
-  if(!mutantViewActive){
-    [[0.35, -1.55, 0.55], [0.4, -1.8, -0.5], [-0.4, -1.65, 0.4], [-0.35, -1.95, -0.45]].forEach(([x,y,z]) => {
-      const lc = new THREE.CatmullRomCurve3([
-        new THREE.Vector3(0, y, 0),
-        new THREE.Vector3(x * 0.6, y - 0.05, z * 0.6),
-        new THREE.Vector3(x, y - 0.15, z)
-      ]);
-      const lGeo = new THREE.TubeGeometry(lc, 8, 0.018, 5, false);
-      const lMesh = new THREE.Mesh(lGeo, rootMat);
-      lMesh.name = 'root';  // Also root
-      grp.add(lMesh);
-    });
-  }
-
-  // Main stem
-  const stemCurve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, -1.1, 0),
-    new THREE.Vector3(0, -0.4, 0),
-    new THREE.Vector3(0.01, 0.3, 0),
-    new THREE.Vector3(0, 1.0, 0),
-    new THREE.Vector3(-0.01, 1.5, 0)
-  ]);
-  const stemGeo = new THREE.TubeGeometry(stemCurve, 26, 0.035, 8, false);
-  const stemMat = new THREE.MeshLambertMaterial({ 
-    color: 0x5a9a35,
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const stem = new THREE.Mesh(stemGeo, stemMat);
-  stem.name = 'stem'; // reliable lookup for other views (Deep Zoom, time-lapse) that reuse this model
-  stem.castShadow = true; stem.receiveShadow = true;
-  grp.add(stem);
-  
-  // Meristem — small sphere at growing tip
-  const meristPos = stemCurve.getPoint(0.62);
-  const meristemGeo = new THREE.SphereGeometry(0.04, 10, 10);
-  const meristemMat = new THREE.MeshLambertMaterial({
-    color: 0x7ac940,
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const meristem = new THREE.Mesh(meristemGeo, meristemMat);
-  meristem.name = 'meristem';  // ID for highlighting
-  meristem.position.copy(meristPos);
-  grp.add(meristem);
-  positions.meristem = meristPos;
-
-  // Rosette leaves — curved, tapered blade shapes using ExtrudeGeometry-ish lathe of a leaf profile via custom mesh
-  function makeLeaf(angle, tilt, scaleF, color){
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0);
-    shape.quadraticCurveTo(0.18, 0.05, 0.42, 0.02);
-    shape.quadraticCurveTo(0.5, 0, 0.42, -0.04);
-    shape.quadraticCurveTo(0.18, -0.07, 0, 0);
-    const leafGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2 });
-    const leafMat = new THREE.MeshLambertMaterial({ 
-      color, 
-      side: THREE.DoubleSide,
-      emissive: 0x000000,
-      emissiveIntensity: 0
-    });
-    const leaf = new THREE.Mesh(leafGeo, leafMat);
-    leaf.name = 'leaf';  // ID for highlighting
-    leaf.scale.setScalar(scaleF);
-    leaf.rotation.x = tilt;
-    leaf.rotation.y = angle;
-    leaf.position.set(0, -0.55, 0);
-    leaf.castShadow = true;
-    return leaf;
-  }
-  const leafColors = [0x6bbf3a, 0x5aa82e, 0x7ac940];
-  for(let i = 0; i < 8; i++){
-    const angle = (i / 8) * Math.PI * 2;
-    const tilt = -0.25 - (i % 2) * 0.15;
-    const leaf = makeLeaf(angle, tilt, 1.0 + (i % 3) * 0.1, leafColors[i % leafColors.length]);
-    grp.add(leaf);
-  }
-  positions.leaf = new THREE.Vector3(-0.85, -0.55, 0.2);
-
-  // Siliques (seed pods) — small elongated capsules near top
-  const siliqueMat = new THREE.MeshLambertMaterial({ 
-    color: 0x9bc869,
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const siliquePositions = [];
-  for(let i = 0; i < 6; i++){
-    const t = 0.7 + (i / 6) * 0.22;
-    const base = stemCurve.getPoint(t);
-    const sGeo = new THREE.CapsuleGeometry(0.012, 0.16, 4, 6);
-    const s = new THREE.Mesh(sGeo, siliqueMat);
-    s.name = 'silique';  // ID for highlighting
-    const ang = (i / 6) * Math.PI * 2;
-    s.position.set(base.x + Math.cos(ang) * 0.08, base.y, base.z + Math.sin(ang) * 0.08);
-    s.rotation.z = Math.PI / 2.4;
-    s.rotation.y = ang;
-    s.castShadow = true;
-    grp.add(s);
-    siliquePositions.push(s.position.clone());
-  }
-  positions.silique = siliquePositions[0];
-
-  // Flower at apex — small sphere + petal discs
-  const flowerCenter = stemCurve.getPoint(1.0);
-  const centerGeo = new THREE.SphereGeometry(0.03, 10, 10);
-  const centerMat = new THREE.MeshLambertMaterial({ 
-    color: 0xf5e040, 
-    emissive: 0x000000,
-    emissiveIntensity: 0
-  });
-  const centerMesh = new THREE.Mesh(centerGeo, centerMat);
-  centerMesh.name = 'flower';  // ID for highlighting
-  centerMesh.position.copy(flowerCenter);
-  grp.add(centerMesh);
-
-  const petalMat = new THREE.MeshLambertMaterial({ color: 0xfff8e0, side: THREE.DoubleSide });
-  for(let i = 0; i < 5; i++){
-    const a = (i / 5) * Math.PI * 2;
-    const petalGeo = new THREE.CircleGeometry(0.045, 8, 0, Math.PI);
-    const petal = new THREE.Mesh(petalGeo, petalMat);
-    petal.name = 'flower'; // petals select and light up with the flower
-    petal.position.copy(flowerCenter).add(new THREE.Vector3(Math.cos(a) * 0.05, Math.sin(a) * 0.04, 0.01));
-    petal.rotation.z = a;
-    petal.rotation.y = 0.3;
-    grp.add(petal);
-  }
-  positions.flower = flowerCenter.clone();
-
-  return positions;
-}
 
 function buildGenericModel(org){
   clearOrgGroup();
-  const geo = new THREE.IcosahedronGeometry(0.9, 1);
-  const mat = new THREE.MeshLambertMaterial({
-    color: new THREE.Color(org.color || '#888888'), flatShading: true
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.castShadow = true; mesh.receiveShadow = true;
-  orgGroup.add(mesh);
+  Sculpt.add(orgGroup, Sculpt.cached('generic', () => Sculpt.blob(0.9, 0.35, 1.4, 5, 60)), Sculpt.mat({ color: org.color || '#888888', coat: 0.4, glow: 0.2, detail: { h: 'sC(p*9.)', amp: 0.03, tint: 0.25 } }));
   return {};
 }
 
@@ -1014,7 +534,7 @@ function buildGenericModel(org){
    Unlabelled meshes are looked through (the worm's organs sit inside its
    body); a click that only meets unlabelled meshes picks the nearest part. */
 let _pickRay = null;
-function pickPartAt(clientX, clientY, { canvas, camera: cam, group, parts, partOf, posOf, isShell, reach }){
+function pickPartAt(clientX, clientY, { canvas, camera: cam, group, parts, partOf, posOf, isShell, reach, quick }){
   if(!_pickRay){ _pickRay = new THREE.Raycaster(); _pickRay.params.Line.threshold = 0.01; }
   const rect = canvas.getBoundingClientRect();
   let anyHit = false;
@@ -1034,6 +554,7 @@ function pickPartAt(clientX, clientY, { canvas, camera: cam, group, parts, partO
     return first || shell;
   };
   let found = castAt(clientX, clientY);
+  if(quick) return found || (anyHit ? parts[0] : null); // hovering: only 'is something here?'
   // Thin parts (DNA rungs, ER sheets, seed pods) are easy to miss by a few
   // pixels, so a near-miss also checks a small ring around the click.
   for(const r of [8, 16]){
@@ -1057,6 +578,7 @@ function pickPartAt(clientX, clientY, { canvas, camera: cam, group, parts, partO
    the keyboard route to each part. parts: [{key, label, color}] */
 function renderPartsList(el, parts, activeKey, onPick){
   el.innerHTML = '';
+  el.classList.toggle('many', parts.length > 7); // two columns, so the text below stays in view
   parts.forEach(p => {
     const row = document.createElement('div');
     row.className = 'part-row';
@@ -1081,11 +603,11 @@ function markActivePart(el, key){
   Array.from(el.children).forEach(row => row.classList.toggle('active', row.dataset.key === key));
 }
 
-function structureAt3d(clientX, clientY){
-  const parts = (currentOrg && currentOrg.hotspots3d) || [];
+function structureAt3d(clientX, clientY, quick){
+  const parts = (partSet3d() || {}).hotspots3d || [];
   if(!glReady || !orgGroup || !parts.length) return null;
   return pickPartAt(clientX, clientY, {
-    canvas: domCache.glCanvas, camera, group: orgGroup, parts, reach: 0,
+    canvas: domCache.glCanvas, camera, group: orgGroup, parts, reach: 0, quick,
     partOf: mesh => {
       const id = mesh.name === 'muv-bump' ? 'vulva' : mesh.name; // the mutant's extra vulvae
       return parts.find(h => h.id === id) || null;
@@ -1094,32 +616,88 @@ function structureAt3d(clientX, clientY){
   });
 }
 
-/* C. elegans is transparent in life: let its organs show through the body, so
-   there is something to see and click. (depthWrite off, or the body would
-   hide them whenever it happened to draw first.) */
-function showWormOrgans(group){
-  const body = group.getObjectByName('body');
-  if(!body) return;
-  body.material.opacity = 0.5;
-  body.material.depthWrite = false;
-  body.renderOrder = 1;
+// Sets how see-through a mesh is (three.js must rebuild the shader when a
+// solid material becomes see-through or back).
+function setSeeThrough(m, opacity, transparent, depthWrite){
+  if(m.transparent !== transparent){ m.transparent = transparent; m.needsUpdate = true; }
+  m.opacity = opacity; m.depthWrite = depthWrite;
+}
+// Parts on the outside of the fly: picking one must not turn its skin to glass
+const FLY_OUTER = ['eye', 'antenna', 'proboscis', 'wing', 'haltere', 'leg'];
+const FLY_INNER = ['brain', 'muscle', 'vnc', 'gut', 'ovary']; // the others dim when one of these is picked
+// Fades whatever hides part `id` (null: nothing hidden). The worm is
+// see-through anyway; the fly's skin is solid until you pick an organ.
+function revealPart(group, id, type){
+  const inner = id && !(type === 'fly' && FLY_OUTER.includes(id));
+  group.traverse(o => {
+    if(!o.isMesh || !o.material || Array.isArray(o.material)) return;
+    const m = o.material, u = m.userData;
+    const cover = o.name === 'body' || (id === 'brain' && o.name === 'eye');
+    const other = id && o.name !== id && (type === 'brain' ? o.name !== 'body' : type === 'fly' ? inner && FLY_INNER.includes(o.name) : id === 'meristem' && o.name === 'flower');
+    if(!cover && !other && !u._see) return;
+    if(!u._see) u._see = { o: m.opacity, t: m.transparent, d: m.depthWrite };
+    if(cover && inner) setSeeThrough(m, u._see.o * (type === 'worm' ? 0.55 : type === 'brain' ? 0.6 : 0.16), true, false);
+    else if(other) setSeeThrough(m, type === 'fly' || type === 'plant' ? 0.2 : 0.13, true, false);
+    else setSeeThrough(m, u._see.o, u._see.t, u._see.d);
+  });
+}
+
+// An organism can come with a second model of just its brain (org.brain in
+// its JSON: same hotspots3d/data layout). While it is open, the 3D tab uses
+// the brain's parts instead of the whole animal's.
+let brainViewActive = false;
+function partSet3d(){ return brainViewActive && currentOrg && currentOrg.brain ? currentOrg.brain : currentOrg; }
+function setBrainView(on){
+  if(!currentOrg || !currentOrg.brain || on === brainViewActive) return;
+  brainViewActive = on;
+  clear3dSelection();
+  loadOrgInto3D(currentOrg);
+  resetView();
+  updateBrainViewUI();
+  if(!on) select3dHotspot('brain'); // come back out to the part you went into
+}
+function updateBrainViewUI(){
+  const has = !!(currentOrg && currentOrg.brain);
+  const btn = document.getElementById('brain-view-btn');
+  btn.style.display = has ? 'block' : 'none';
+  btn.textContent = brainViewActive ? '← Back to the whole fly' : '🧠 Go inside the brain';
+  // the mutant changes the body, not the brain model
+  document.getElementById('mutant-toggle').style.display = brainViewActive ? 'none' : '';
+  updateMutantBanner();
 }
 
 /* ============================================================
    ORGANISM SWITCHING / VIEW MANAGEMENT
    ============================================================ */
+// Once every shape exists, have the graphics chip prepare the other models'
+// materials without blocking, so the first switch to them doesn't stall.
+// The models are kept: letting go of them would throw the prepared shaders away.
+const preparedModels = [];
+async function prepareShaders3d(){
+  for(const build of [buildFlyModel, buildPlantModel, buildWormModel, buildFlyBrainModel]){
+    try {
+      const g = new THREE.Group(); build(g); preparedModels.push(g);
+      await renderer.compileAsync(g, camera, scene);
+    } catch(e) { console.warn('shader preparation skipped:', e.message); return; }
+  }
+}
 function loadOrgInto3D(org){
   let positions = {};
-  if(org.model && org.model.type === 'worm') positions = buildWormModel();
+  if(brainViewActive && org.brain) positions = buildFlyBrainModel();
+  else if(org.model && org.model.type === 'fly') positions = buildFlyModel();
+  else if(org.model && org.model.type === 'worm') positions = buildWormModel();
   else if(org.model && org.model.type === 'plant') positions = buildPlantModel();
   else positions = buildGenericModel(org);
 
   if(wireMode){
     orgGroup.traverse(obj => { if(obj.isMesh && obj.material) obj.material.wireframe = true; });
   }
-  showWormOrgans(orgGroup);
+  // stand the fly on the ground; the others float
+  groundMesh.visible = !brainViewActive && !!org.model && org.model.type === 'fly';
+  groundMesh.position.y = -0.885;
+  renderer.shadowMap.needsUpdate = true;
   hotspotPositions = positions;
-  renderPartsList(domCache.partsList3d, (org.hotspots3d || []).map(h => ({ key: h.id, label: h.name, color: h.color })), activeHs, select3dHotspot);
+  renderPartsList(domCache.partsList3d, (partSet3d().hotspots3d || []).map(h => ({ key: h.id, label: h.name, color: h.color })), activeHs, select3dHotspot);
 }
 
 function select3dHotspot(id){
@@ -1129,7 +707,7 @@ function select3dHotspot(id){
   // Highlight 3D structure with emissive glow
   highlight3dStructure(id);
   
-  const org = currentOrg;
+  const org = partSet3d();
   const hs = (org.hotspots3d || []).find(h => h.id === id);
   const d = (org.data || {})[id];
   if(!hs || !d) return;
@@ -1139,8 +717,10 @@ function select3dHotspot(id){
   const lbl = { anatomy: 'Anatomy', genetics: 'Genetics & genes', experiment: 'Experimental use' }[currentMode] || '';
   const tc = { anatomy: 'blue', genetics: 'purple', experiment: 'teal' }[currentMode] || 'blue';
   const tags = (mdata.tags || []).map(t => `<span class="tag ${tc}">${t}</span>`).join('');
+  const brainBtn = currentOrg.brain && !brainViewActive && id === 'brain'
+    ? '<button class="deep-btn brain-btn" onclick="setBrainView(true)">🧠 Go inside the brain</button>' : '';
   domCache.sidBody3d.innerHTML = `
-    <div class="fact"><div class="fact-lbl">${lbl}</div><div class="fact-val">${mdata.desc}</div></div>
+    ${brainBtn}<div class="fact"><div class="fact-lbl">${lbl}</div><div class="fact-val">${mdata.desc}</div></div>
     <div class="tags">${tags}</div>
     <button class="deep-btn" onclick='exploreDeeper(${jsArg(hs.name + " — " + lbl)}, ${jsArg(`<p style="margin-bottom:14px">${mdata.desc}</p><div class="tags">${tags}</div>`)})'>📘 Explore deeper</button>`;
 }
@@ -1152,39 +732,16 @@ function select3dHotspot(id){
 // body is faded so the glowing organ inside it is actually visible.
 function highlight3dStructure(hotspotId){
   if(!orgGroup) return;
-  const hs = hotspotId && currentOrg && (currentOrg.hotspots3d || []).find(h => h.id === hotspotId);
+  const hs = hotspotId && currentOrg && (partSet3d().hotspots3d || []).find(h => h.id === hotspotId);
   const glowColor = new THREE.Color(hs && hs.color ? hs.color : '#ffd84a');
-  let found = false;
   orgGroup.traverse(obj => {
-    if(!obj.isMesh || !obj.material) return;
-    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-    mats.forEach(m => {
-      const ud = m.userData;
-      if(!ud._orig){
-        ud._orig = {
-          emissive: m.emissive ? m.emissive.getHex() : null,
-          emissiveIntensity: m.emissiveIntensity,
-          opacity: m.opacity
-        };
-      }
-      // restore
-      if(m.emissive && ud._orig.emissive !== null){
-        m.emissive.setHex(ud._orig.emissive);
-        m.emissiveIntensity = ud._orig.emissiveIntensity;
-      }
-      m.opacity = ud._orig.opacity;
-      if(hotspotId && obj.name === hotspotId && m.emissive){
-        m.emissive.copy(glowColor);
-        m.emissiveIntensity = 0.9;
-        found = true;
-      }
-    });
+    if(!obj.isMesh || !obj.material || !obj.material.emissive) return;
+    const m = obj.material, ud = m.userData;
+    if(!ud._orig) ud._orig = { emissive: m.emissive.getHex(), emissiveIntensity: m.emissiveIntensity };
+    if(hotspotId && obj.name === hotspotId){ m.emissive.copy(glowColor); m.emissiveIntensity = 0.42; } // glow, but keep the surface visible
+    else { m.emissive.setHex(ud._orig.emissive); m.emissiveIntensity = ud._orig.emissiveIntensity; }
   });
-  // Fade the worm body so internal organs show through while selected.
-  const body = orgGroup.getObjectByName('body');
-  if(found && body && body.material && body.material.transparent && hotspotId !== 'body'){
-    body.material.opacity = 0.38;
-  }
+  revealPart(orgGroup, hs ? hotspotId : null, brainViewActive ? 'brain' : currentOrg.model.type);
   render3DNeeded = true;
   ensure3DAnimating();
 }
@@ -1254,6 +811,7 @@ function switchOrg(id){
   if(!org) return;
   currentOrg = org;
   activeHs = null;
+  brainViewActive = false;
   
   // Clear cached images to free memory
   ImageCache.clear();
@@ -1275,7 +833,7 @@ function switchOrg(id){
   if(typeof tlOnOrgChanged === 'function') tlOnOrgChanged();
   if(currentView === 'lifecycle' && typeof tlOnEnterView === 'function') tlOnEnterView();
   updateMutantToggleUI();
-  updateMutantBanner();
+  updateBrainViewUI(); // also refreshes the mutant banner
 }
 
 /* ============================================================
@@ -1297,6 +855,14 @@ const MUTANT_INFO = {
       transcription factor removes the endodermis (one ground-tissue layer
       instead of two) and the root's stem cells run out, so it stops growing early.
       <span class="mib-tag">Classic root-patterning gene</span>`
+  },
+  dme: {
+    name: 'Antennapedia',
+    gene: 'Antennapedia (Antp)',
+    html: `<b>Mutant: Antennapedia</b> — the Hox gene <b>Antp</b>, which normally
+      helps build the middle of the body, is switched on in the head by mistake.
+      Legs grow where the antennae should be.
+      <span class="mib-tag">Humans use the same family of Hox genes</span>`
   }
 };
 
@@ -1304,7 +870,7 @@ function updateMutantBanner(){
   const banner = document.getElementById('mutant-info-banner');
   if(!banner) return;
   const info = currentOrg && MUTANT_INFO[currentOrg.id];
-  if(mutantViewActive && info){
+  if(mutantViewActive && info && !brainViewActive){
     banner.innerHTML = info.html;
     banner.style.display = 'block';
   } else {
@@ -1623,21 +1189,21 @@ function buildImgHotspots(imgData){
   });
 }
 
-// The current image's simulated-microscope key ('dic', 'gfp', 'bodipy', 'em'),
+// The current image's simulated-microscope key ('dic', 'gfp', 'brain', ...),
 // or null for a real photo.
 function imgModKey(imgData){
   const src = imgData ? resolveImageSource(imgData.image) : null;
   return src && src.kind === 'procedural' ? src.key.split(':').pop() : null;
 }
 
-function buildTierHotspots(tierId, isPlant, imgData){
+function buildTierHotspots(tierId, imgData){
   const layer = domCache.imgHotspotLayer;
   if(!layer) return;
 
   const mod = imgModKey(imgData), { w, h } = getImgLogicalSize();
   const anchors = (mod && typeof Microscopy !== 'undefined' && currentOrg && currentOrg.model)
     ? Microscopy.tierAnchors(currentOrg.model.type, mod, tierId, w, h) : null;
-  const list = (typeof getTierHotspots === 'function') ? getTierHotspots(tierId, isPlant, anchors) : null;
+  const list = (typeof getTierHotspots === 'function') ? getTierHotspots(tierId, currentOrg && currentOrg.model && currentOrg.model.type, anchors) : null;
   layer.innerHTML = '';
   layer.style.pointerEvents = 'none';
   if(!list || !list.length) return;
@@ -2045,7 +1611,6 @@ function redrawImgMain(){
     // Only rebuild the DOM when the active set actually changes (tier, organism,
     // or image) -- not on every redraw, which happens many times per second during
     // a zoom/pan animation.
-    const isPlant = currentOrg && currentOrg.id === 'ara';
     const setKey = hotspotSetKey(tier.id, imgData);
     if(setKey !== currentHotspotSetKey){
       currentHotspotSetKey = setKey;
@@ -2054,7 +1619,7 @@ function redrawImgMain(){
       if(isOrganismTier){
         buildImgHotspots(imgData);
       } else {
-        buildTierHotspots(tier.id, isPlant, imgData);
+        buildTierHotspots(tier.id, imgData);
       }
     }
     // Individual hotspot circles carry their own pointer-events:'all' (set once when
@@ -2291,7 +1856,7 @@ function showWorkflow(id){
     preview.appendChild(pc);
     // Unknown diagram names fall back to a generic one (the old fallback,
     // `.plasmid`, doesn't exist -- an unknown name crashed the whole tab).
-    const vizFn = WorkflowDiagrams[step.viz] || WorkflowDiagrams.analysis;
+    const vizFn = WorkflowDiagrams[step.viz] || FlyDiagrams[step.viz] || WorkflowDiagrams.analysis;
     vizFn(pc.getContext('2d'), 320, 180, wf.color);
     body.appendChild(text); body.appendChild(preview);
     div.appendChild(line); div.appendChild(num); div.appendChild(body);
@@ -2341,6 +1906,7 @@ async function init(){
 
   try{
     initWebGL();
+    Sculpt.warm(prepareShaders3d); // build the other models in the background
     switchOrg(OrganismStore.order[0]);
   }catch(err){
     console.error('3D initialization failed:', err);

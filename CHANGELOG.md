@@ -1,3 +1,69 @@
+## v54 — December 28, 2026
+
+- Fixed: while zooming in Deep Zoom, the picture could shrink into the top
+  left corner for a moment, leaving black along the right and bottom.
+
+## v53 — December 28, 2026
+
+### Smoother on slower screens
+- 3D shapes are built in the background (`sculpt-worker.js`) and materials
+  prepared ahead of time, so switching organism no longer freezes the page.
+- While a model moves, the picture gets softer only as much as needed to keep
+  up, then sharpens when it stops. 4K screens draw at a capped size.
+- Models use about half as many triangles, and share two shader programs
+  instead of one per surface.
+- The glide after a drag ends when it is no longer visible. It used to keep
+  the graphics chip busy for seconds.
+- Dragging in 3D Anatomy and Deep Zoom is no longer held to 30 frames a second.
+- Scroll-to-zoom and right-drag now redraw right away in 3D Anatomy.
+- Removed blur-behind effects from the buttons over the 3D view.
+
+## v52 — December 28, 2026
+
+### Every 3D model resculpted
+The models were spheres and cylinders stuck together. They are now single
+flowing shapes with surface texture, shaded creases and studio lighting.
+- **Fruit fly:** one continuous body with plate seams, bands and bristles,
+  compound eyes made of separate lenses, veined wings and clawed feet. The
+  skin is solid until you pick an organ, then turns to glass.
+- **Fly brain:** layered optic lobes, bumpy antennal lobes, mushroom
+  bodies with their cell bodies, and branching neurons.
+- **Worm:** see-through ringed skin, two-bulb pharynx, nerve cords,
+  granular intestine, U-shaped gonad arms with eggs in a row.
+- **Plant:** veined, hairy leaves in a spiral at soil level, stem leaves,
+  side branches, pods on stalks, branching roots with root hairs.
+  Corrected: flowers have 4 petals (they had 5), and the growing tip
+  (shoot apical meristem) is at the top of the stem, not halfway up.
+- **Deep Zoom:** packed cells, mitochondria cut open to show their folds,
+  ribosome-studded ER, a nucleus with pores, a fibrous chromosome, and DNA
+  drawn atom by atom with its wide and narrow grooves.
+- **Life Cycle:** the worm starts folded up in its egg; the plant grows leaf
+  by leaf, then bolts, flowers, sets pods and dries out, instead of one
+  model being stretched.
+- For developers: shapes are built by `sculpt.js` and cached, so the three
+  3D tabs share them. New files: `sculpt.js`, `worm-plant.js`,
+  `cell-models.js`.
+
+## v51 — December 28, 2026
+
+### New organism: the fruit fly, with an explorable brain
+*Drosophila melanogaster* joins the worm and the plant in every tab.
+- **3D Anatomy:** a fly with 11 parts to pick. "Go inside the brain"
+  opens a second model with 10 brain parts, including one smell signal
+  followed from the antenna to the mushroom body. Picking a brain part
+  fades the others so nothing is hidden. The mutant switch shows
+  *Antennapedia*: legs where the antennae should be.
+- **Microscopy:** four new simulated images (confocal brain, scanning
+  electron view of the eye, striped embryo, electron microscope brain
+  section), each with its own tissue and cell zoom levels, plus the
+  giant striped chromosomes of the larva.
+- **Life Cycle:** egg, three larval stages, pupa and adult, to scale.
+- **Workflows:** lighting up chosen neurons (GAL4/UAS) and mapping a
+  whole brain (the 2024 connectome).
+- **Deep Zoom:** starts from the fly and goes down to its DNA.
+- For developers: an organism can now have a second 3D model (`brain` in
+  its JSON) and its own microscope images (`Microscopy.registerScene`).
+
 ## v50 — December 28, 2026
 
 ### 3D Anatomy: click the model itself

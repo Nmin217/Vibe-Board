@@ -1101,6 +1101,8 @@ window.Microscopy = {
     renderScene(ctx, W, H, scene, orgType + ':' + mod);
     return true;
   },
+  // Whole-organism scenes defined in another file (see microscopy-fly.js)
+  registerScene(orgType, mod, scene){ (SCENES[orgType] = SCENES[orgType] || {})[mod] = scene; },
   registerTier(tierId, orgType, mod, scene){
     ((TIERS[tierId] = TIERS[tierId] || {})[orgType] = TIERS[tierId][orgType] || {})[mod] = scene;
   },
