@@ -204,6 +204,8 @@ function blob(r, amt, freq, seed, seg, color){
 
 /* ---------- geometry cache ---------- */
 const cache = {}, sent = new Set();
+// '?v=55' from this file's own address, so the worker loads the same version
+const VERSION_QUERY = typeof document !== 'undefined' && document.currentScript ? new URL(document.currentScript.src).search : '';
 function cached(key, make){
   if(!cache[key]){ cache[key] = make(); cache[key].userData.shared = true; }
   return cache[key]; // disposeObject3D() leaves `shared` geometry alone
@@ -220,7 +222,7 @@ function exportNew(post){
 function warm(done){
   if(typeof Worker === 'undefined') return;
   try {
-    const w = new Worker('sculpt-worker.js');
+    const w = new Worker('sculpt-worker.js' + VERSION_QUERY);
     w.onmessage = ({ data: m }) => {
       if(m.done){ if(done) done(); return; }
       if(cache[m.key]) return; // the page needed it sooner and built it itself
@@ -376,6 +378,8 @@ function studio(renderer, scene){
 const LEVELS = [1, 0.8, 0.63, 0.5];
 let level = 0, locked = false, sum = 0, cnt = 0, before = 0, lowered = 0;
 function pacer(renderer){
+  // The canvas must always fill its box, or a lower resolution would shrink the picture.
+  Object.assign(renderer.domElement.style, { display: 'block', width: '100%', height: '100%' });
   let last = 0, ratio = 1;
   // never draw more than ~2.2 million pixels: a 4K screen has 8 million
   const size = new THREE.Vector2(), base = () => { renderer.getSize(size); return Math.min(1, Math.sqrt(2.2e6 / Math.max(1, size.x * size.y))); };

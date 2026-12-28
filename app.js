@@ -8,7 +8,7 @@ let render3DNeeded = true;      // Flag: does 3D need rendering?
 let animationFrameId = null;    // Track animation frame ID to cancel it
 let activeHs = null;
 let kioskMode = false;
-const APP_VERSION = 'v54'; // shown in the top bar -- bump together with CHANGELOG.md
+const APP_VERSION = 'v55'; // shown in the top bar -- bump together with CHANGELOG.md and every ?v= in index.html
 
 /* ============================================================
    FULLSCREEN / KIOSK

@@ -7,11 +7,11 @@ const OrganismStore = {
   order: [],
   async loadAll(){
     try{
-      const manifestRes = await fetch('data/manifest.json');
+      const manifestRes = await fetch('data/manifest.json', { cache: 'no-cache' });
       const manifest = await manifestRes.json();
       for(const entry of manifest.organisms){
         try{
-          const res = await fetch(entry.file);
+          const res = await fetch(entry.file, { cache: 'no-cache' });
           const org = await res.json();
           this.organisms[org.id] = org;
           this.order.push(org.id);

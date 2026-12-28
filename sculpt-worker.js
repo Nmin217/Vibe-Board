@@ -7,7 +7,7 @@
    ============================================================ */
 var mutantViewActive = false, orgGroup = null, currentOrg = null, currentView = '';
 var clearOrgGroup = function(){};
-importScripts('three.min.js', 'sculpt.js', 'worm-plant.js', 'fly.js', 'cell-models.js', 'deepzoom.js', 'timelapse.js');
+importScripts(...['three.min.js', 'sculpt.js', 'worm-plant.js', 'fly.js', 'cell-models.js', 'deepzoom.js', 'timelapse.js'].map(f => f + self.location.search));
 
 (async () => {
   const G = () => new THREE.Group(), as = type => { currentOrg = { model: { type }, hotspots3d: [] }; };

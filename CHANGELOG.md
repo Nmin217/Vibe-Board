@@ -1,3 +1,11 @@
+## v55 — December 28, 2026
+
+- The Deep Zoom shrinking fixed in v54 could still appear when the browser
+  reused an old saved copy of `styles.css`. The 3D code now sets the canvas
+  size itself, for all three 3D tabs.
+- Files now load with a version number (`?v=55`), so a normal refresh always
+  gets the newest version. Bump it in `index.html` with every release.
+
 ## v54 — December 28, 2026
 
 - Fixed: while zooming in Deep Zoom, the picture could shrink into the top
