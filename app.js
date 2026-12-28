@@ -8,7 +8,7 @@ let render3DNeeded = true;      // Flag: does 3D need rendering?
 let animationFrameId = null;    // Track animation frame ID to cancel it
 let activeHs = null;
 let kioskMode = false;
-const APP_VERSION = 'v49'; // shown in the top bar -- bump together with CHANGELOG.md
+const APP_VERSION = 'v50'; // shown in the top bar -- bump together with CHANGELOG.md
 
 /* ============================================================
    FULLSCREEN / KIOSK
@@ -74,7 +74,7 @@ document.getElementById('explore-panel').addEventListener('click', e => {
    ============================================================ */
 let renderer, scene, camera, controls;
 let orgGroup = null;          // current organism's 3D group
-let hotspotAnchors = [];      // {id, worldPos: THREE.Vector3, el}
+let hotspotPositions = {};    // structure id -> THREE.Vector3, for picking the nearest one
 let autoRotate = false;
 let wireMode = false;
 let glReady = false;
@@ -86,7 +86,7 @@ const domCache = {
   imgHighlightCanvas: document.getElementById('img-highlight-canvas'),
   imgHotspotLayer: document.getElementById('img-hotspot-layer'),
   imgZoomBadge: document.getElementById('img-zoom-badge'),
-  hotsportLayer: document.getElementById('hotspot-layer'),
+  partsList3d: document.getElementById('parts-list-3d'),
   canvasWrap: document.getElementById('canvas-wrap'),
   sidTitle3d: document.getElementById('sid-title-3d'),
   sidBody3d: document.getElementById('sid-body-3d'),
@@ -268,11 +268,22 @@ function OrbitControlsLite(camera, domElement){
     spherical.radius = Math.max(self.minDistance, Math.min(self.maxDistance, spherical.radius * factor));
     updateCamera();
   };
-  this.reset = function(){
-    spherical = { radius: 4.2, theta: 0.6, phi: 1.25 };
-    self.target.set(0, 0, 0);
+  // Back to the starting angle, moved back just far enough to fit `box`.
+  this.reset = function(box){
+    spherical = { radius: 3, theta: 0.6, phi: 1.25 };
     velTheta = 0; velPhi = 0;
-    updateCamera();
+    box.getCenter(self.target);
+    const v = new THREE.Vector3();
+    const fits = () => {
+      updateCamera();
+      camera.updateMatrixWorld(true);
+      for(let i = 0; i < 8; i++){
+        v.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).project(camera);
+        if(Math.abs(v.x) > 0.94 || Math.abs(v.y) > 0.94) return false;
+      }
+      return true;
+    };
+    while(!fits() && spherical.radius < self.maxDistance) spherical.radius += 0.1;
   };
   this.isDragging = function(){ return dragging; };
   this.hasMomentum = function(){ return !dragging && (Math.abs(velTheta) > 0.0001 || Math.abs(velPhi) > 0.0001); };
@@ -280,7 +291,6 @@ function OrbitControlsLite(camera, domElement){
   updateCamera();
 }
 
-let cachedCanvasWrapRect = null;
 function onResize(){
   if(!glReady) return;
   const wrap = document.getElementById('canvas-wrap');
@@ -289,7 +299,6 @@ function onResize(){
   renderer.setSize(r.width, r.height, false);
   camera.aspect = r.width / r.height;
   camera.updateProjectionMatrix();
-  cachedCanvasWrapRect = r;
   render3DNeeded = true;
   ensure3DAnimating();
 }
@@ -301,7 +310,6 @@ window.addEventListener('resize', () => {
 });
 
 let lastRender3DTime = 0;
-let hotspotsSettling = false;
 const RENDER_3D_INTERVAL = 1000 / 30; // Cap actual draws at ~30fps -- halves render() calls
                                         // during drag/auto-rotate/momentum, which is when CPU
                                         // usage is highest. Camera/orbit state still updates on
@@ -382,16 +390,11 @@ function animate(now){
   const elapsed = now - lastRender3DTime;
 
   if(isActive && elapsed >= RENDER_3D_INTERVAL) {
-    hotspotsSettling = updateHotspotScreenPositions();
     renderer.render(scene, camera);
     render3DNeeded = false;
     lastRender3DTime = now;
-  } else if(hotspotsSettling) {
-    // Scene is still, but labels haven't caught up yet: move only the DOM labels.
-    hotspotsSettling = updateHotspotScreenPositions();
   } else if(!isActive && AMBIENT_MOTION_ENABLED && elapsed >= AMBIENT_INTERVAL) {
     applyAmbientMotion(now / 1000);
-    updateHotspotScreenPositions();
     renderer.render(scene, camera);
     lastRender3DTime = now;
   }
@@ -417,7 +420,7 @@ function ensure3DAnimating(){
   }
 }
 
-function resetView(){ controls.reset(); render3DNeeded = true; ensure3DAnimating(); }
+function resetView(){ controls.reset(new THREE.Box3().setFromObject(orgGroup)); render3DNeeded = true; ensure3DAnimating(); }
 function zoom3d(factor){ controls.zoomBy(factor); render3DNeeded = true; ensure3DAnimating(); }
 function toggleAuto(){
   autoRotate = !autoRotate;
@@ -448,21 +451,33 @@ function hideDragHintOnce(){
 document.getElementById('gl-canvas').addEventListener('mousedown', hideDragHintOnce);
 document.getElementById('gl-canvas').addEventListener('touchstart', hideDragHintOnce, { passive: true });
 
-// Deselect hotspots when tapping empty canvas -- but only for a real tap.
-// A drag-to-orbit also ends in a 'click' event, and treating that as a
-// deselect meant every rotation cleared the visitor's selection.
-let _glPressX = 0, _glPressY = 0;
-document.getElementById('gl-canvas').addEventListener('pointerdown', e => { _glPressX = e.clientX; _glPressY = e.clientY; });
-document.getElementById('gl-canvas').addEventListener('click', (e) => {
-  if(e.target.id !== 'gl-canvas') return;
+// Clicking the model selects the structure under the pointer; clicking empty
+// space deselects. Only for a real tap: a drag-to-orbit also ends in a
+// 'click' event, and must not change the visitor's selection.
+const EMPTY_3D_HTML = '<div class="sid-empty"><div class="big-icon">👆</div>Tap any part of the 3D model, or pick one from the list above</div>';
+let _glPressX = 0, _glPressY = 0, _glHoverT = 0;
+domCache.glCanvas.addEventListener('pointerdown', e => { _glPressX = e.clientX; _glPressY = e.clientY; });
+domCache.glCanvas.addEventListener('click', e => {
   if(Math.hypot(e.clientX - _glPressX, e.clientY - _glPressY) > 6) return; // was a drag
-  activeHs = null;
-  hotspotAnchors.forEach(a => a.el.classList.remove('active'));
-  domCache.sidTitle3d.textContent = 'Select a structure';
-  domCache.sidSub3d.textContent = 'Tap a hotspot on the model';
-  domCache.sidBody3d.innerHTML = '<div class="sid-empty"><div class="big-icon">👆</div>Tap any labeled point on the 3D model</div>';
-  highlight3dStructure(null);
+  const hs = structureAt3d(e.clientX, e.clientY);
+  if(hs) select3dHotspot(hs.id);
+  else clear3dSelection();
 });
+domCache.glCanvas.addEventListener('pointermove', e => {
+  if(e.pointerType !== 'mouse' || e.buttons) return;
+  const now = performance.now();
+  if(now - _glHoverT < 80) return;
+  _glHoverT = now;
+  domCache.glCanvas.style.cursor = structureAt3d(e.clientX, e.clientY) ? 'pointer' : '';
+});
+function clear3dSelection(){
+  activeHs = null;
+  markActivePart(domCache.partsList3d, null);
+  domCache.sidTitle3d.textContent = 'Select a structure';
+  domCache.sidSub3d.textContent = 'Tap any part of the model';
+  domCache.sidBody3d.innerHTML = EMPTY_3D_HTML;
+  highlight3dStructure(null);
+}
 
 /* ============================================================
    ORGANISM 3D GEOMETRY BUILDERS
@@ -965,6 +980,7 @@ function buildPlantModel(targetGroup){
     const a = (i / 5) * Math.PI * 2;
     const petalGeo = new THREE.CircleGeometry(0.045, 8, 0, Math.PI);
     const petal = new THREE.Mesh(petalGeo, petalMat);
+    petal.name = 'flower'; // petals select and light up with the flower
     petal.position.copy(flowerCenter).add(new THREE.Vector3(Math.cos(a) * 0.05, Math.sin(a) * 0.04, 0.01));
     petal.rotation.z = a;
     petal.rotation.y = 0.3;
@@ -988,94 +1004,105 @@ function buildGenericModel(org){
 }
 
 /* ============================================================
-   HOTSPOT 3D -> 2D SCREEN PROJECTION
+   PICKING PARTS -- shared by the 3D Anatomy and Deep Zoom tabs
    ============================================================ */
-// Returns true while any label is still easing toward its projected spot,
-// so the render loop knows to keep calling this even after the 3D scene
-// itself has stopped needing redraws (otherwise labels froze part-way and
-// ended up floating hundreds of pixels away from the structure they name).
-function updateHotspotScreenPositions(){
-  if(!hotspotAnchors.length || !glReady) return false;
-  let settling = false;
-  if(!cachedCanvasWrapRect) cachedCanvasWrapRect = domCache.canvasWrap.getBoundingClientRect();
-  const rect = cachedCanvasWrapRect;
-
-  hotspotAnchors.forEach(anchor => {
-    const v = anchor.worldPos.clone().project(camera);
-    // Hide if behind the camera OR projected well outside the visible frame.
-    // Previously only checked "behind camera" -- a hotspot swinging to a
-    // grazing/edge angle (very easy to hit now that panning can move the
-    // model off-center) stayed display:flex but positioned outside the
-    // clipped canvas area, which read as "disappearing" unpredictably
-    // rather than hiding cleanly.
-    const outOfView = v.z > 1 || v.z < -1 || Math.abs(v.x) > 1.08 || Math.abs(v.y) > 1.08;
-    if(outOfView){
-      anchor.el.style.display = 'none';
-      anchor._wasVisible = false;
-      return;
+/* Returns the part under a screen point, or null.
+     group    model to test          partOf(mesh) -> part, or null if unlabelled
+     parts    all selectable parts   posOf(part)  -> world position (Vector3)
+     isShell  parts that wrap others (cell membrane...): inner parts win
+     reach    if the model is missed, how far (px) the nearest part may be
+   Unlabelled meshes are looked through (the worm's organs sit inside its
+   body); a click that only meets unlabelled meshes picks the nearest part. */
+let _pickRay = null;
+function pickPartAt(clientX, clientY, { canvas, camera: cam, group, parts, partOf, posOf, isShell, reach }){
+  if(!_pickRay){ _pickRay = new THREE.Raycaster(); _pickRay.params.Line.threshold = 0.01; }
+  const rect = canvas.getBoundingClientRect();
+  let anyHit = false;
+  const castAt = (x, y) => {
+    _pickRay.setFromCamera(new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1), cam);
+    const hits = _pickRay.intersectObject(group, true);
+    if(hits.length) anyHit = true;
+    let shell = null, first = null;
+    for(const h of hits){
+      let o = h.object, part = null;
+      while(o && o !== group && !(part = partOf(o))) o = o.parent;
+      if(!part) continue;
+      if(first){ if(part.inside === first.id) return part; } // visible through the part in front
+      else if(!(isShell && isShell(part))) first = part;
+      else if(!shell) shell = part;
     }
-
-    const x = (v.x * 0.5 + 0.5) * rect.width;
-    const y = (-v.y * 0.5 + 0.5) * rect.height;
-
-    // Smoothing state is tracked in memory on the anchor itself, not
-    // re-parsed from the DOM style string each frame. Re-parsing style.left
-    // was the actual cause of the "snaps back into place" jump: while an
-    // anchor was hidden (or on its very first frame), its style position
-    // wasn't being updated at all, so when it reappeared the code eased
-    // from that stale/arbitrary old value instead of the current one. Snap
-    // immediately (skip easing) on the first frame an anchor becomes
-    // visible, since there's no real continuity to smooth from there.
-    if(!anchor._wasVisible || anchor._smoothX === undefined){
-      anchor._smoothX = x;
-      anchor._smoothY = y;
-    } else {
-      anchor._smoothX += (x - anchor._smoothX) * 0.25;
-      anchor._smoothY += (y - anchor._smoothY) * 0.25;
-      if(Math.abs(x - anchor._smoothX) > 0.5 || Math.abs(y - anchor._smoothY) > 0.5) settling = true;
-      else { anchor._smoothX = x; anchor._smoothY = y; }
+    return first || shell;
+  };
+  let found = castAt(clientX, clientY);
+  // Thin parts (DNA rungs, ER sheets, seed pods) are easy to miss by a few
+  // pixels, so a near-miss also checks a small ring around the click.
+  for(const r of [8, 16]){
+    for(let k = 0; k < 8 && !found; k++){
+      const a = k * Math.PI / 4;
+      found = castAt(clientX + Math.cos(a) * r, clientY + Math.sin(a) * r);
     }
-    anchor._wasVisible = true;
-
-    anchor.el.style.left = anchor._smoothX + 'px';
-    anchor.el.style.top = anchor._smoothY + 'px';
-    anchor.el.style.display = 'flex';
+  }
+  if(found) return found;
+  let best = null, bestD = anyHit ? Infinity : reach;
+  parts.forEach(part => {
+    const v = posOf(part).clone().project(cam);
+    if(v.z > 1) return;
+    const d = Math.hypot((v.x * 0.5 + 0.5) * rect.width + rect.left - clientX, (-v.y * 0.5 + 0.5) * rect.height + rect.top - clientY);
+    if(d < bestD){ bestD = d; best = part; }
   });
-  return settling;
+  return best;
 }
 
-function buildHotspotsForOrg(org, positionMap){
-  const layer = domCache.hotsportLayer;
-  // Remove old listeners before clearing HTML
-  layer.querySelectorAll('.hs-dot').forEach(el => {
-    el.removeEventListener('click', el._clickHandler);
-    el.removeEventListener('keydown', el._keyHandler);
+/* Sidebar list of every selectable part. It names what is on the model and is
+   the keyboard route to each part. parts: [{key, label, color}] */
+function renderPartsList(el, parts, activeKey, onPick){
+  el.innerHTML = '';
+  parts.forEach(p => {
+    const row = document.createElement('div');
+    row.className = 'part-row';
+    row.dataset.key = p.key;
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    const dot = document.createElement('div');
+    dot.className = 'part-dot';
+    dot.style.background = dot.style.color = p.color;
+    const label = document.createElement('span');
+    label.textContent = p.label;
+    row.append(dot, label);
+    row.addEventListener('click', () => onPick(p.key));
+    row.addEventListener('keydown', e => {
+      if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); onPick(p.key); }
+    });
+    el.appendChild(row);
   });
-  layer.innerHTML = '';
-  hotspotAnchors = [];
-  (org.hotspots3d || []).forEach(hs => {
-    const worldPos = positionMap[hs.id]
-      ? positionMap[hs.id].clone()
-      : new THREE.Vector3(hs.pos[0], hs.pos[1], hs.pos[2]);
-    const el = document.createElement('div');
-    el.className = 'hs-dot';
-    el.textContent = hs.label;
-    el.style.borderColor = hs.color;
-    el.style.color = hs.color;
-    el.style.background = hs.color + '22';
-    el.tabIndex = 0;
-    el.setAttribute('role', 'button');
-    el.setAttribute('aria-label', hs.name);
-    
-    // Store handlers so we can remove them later
-    el._clickHandler = () => select3dHotspot(hs.id);
-    el._keyHandler = (e) => { if(e.key === 'Enter' || e.key === ' ') select3dHotspot(hs.id); };
-    
-    el.addEventListener('click', el._clickHandler);
-    el.addEventListener('keydown', el._keyHandler);
-    layer.appendChild(el);
-    hotspotAnchors.push({ id: hs.id, worldPos, el });
+  markActivePart(el, activeKey);
+}
+function markActivePart(el, key){
+  Array.from(el.children).forEach(row => row.classList.toggle('active', row.dataset.key === key));
+}
+
+function structureAt3d(clientX, clientY){
+  const parts = (currentOrg && currentOrg.hotspots3d) || [];
+  if(!glReady || !orgGroup || !parts.length) return null;
+  return pickPartAt(clientX, clientY, {
+    canvas: domCache.glCanvas, camera, group: orgGroup, parts, reach: 0,
+    partOf: mesh => {
+      const id = mesh.name === 'muv-bump' ? 'vulva' : mesh.name; // the mutant's extra vulvae
+      return parts.find(h => h.id === id) || null;
+    },
+    posOf: hs => hotspotPositions[hs.id] || new THREE.Vector3(hs.pos[0], hs.pos[1], hs.pos[2])
   });
+}
+
+/* C. elegans is transparent in life: let its organs show through the body, so
+   there is something to see and click. (depthWrite off, or the body would
+   hide them whenever it happened to draw first.) */
+function showWormOrgans(group){
+  const body = group.getObjectByName('body');
+  if(!body) return;
+  body.material.opacity = 0.5;
+  body.material.depthWrite = false;
+  body.renderOrder = 1;
 }
 
 /* ============================================================
@@ -1090,12 +1117,14 @@ function loadOrgInto3D(org){
   if(wireMode){
     orgGroup.traverse(obj => { if(obj.isMesh && obj.material) obj.material.wireframe = true; });
   }
-  buildHotspotsForOrg(org, positions);
+  showWormOrgans(orgGroup);
+  hotspotPositions = positions;
+  renderPartsList(domCache.partsList3d, (org.hotspots3d || []).map(h => ({ key: h.id, label: h.name, color: h.color })), activeHs, select3dHotspot);
 }
 
 function select3dHotspot(id){
   activeHs = id;
-  hotspotAnchors.forEach(a => a.el.classList.toggle('active', a.id === id));
+  markActivePart(domCache.partsList3d, id);
   
   // Highlight 3D structure with emissive glow
   highlight3dStructure(id);
@@ -1230,9 +1259,9 @@ function switchOrg(id){
   ImageCache.clear();
   
   buildTabs();
-  document.getElementById('sid-body-3d').innerHTML = '<div class="sid-empty"><div class="big-icon">👆</div>Tap any labeled point on the 3D model</div>';
+  domCache.sidBody3d.innerHTML = EMPTY_3D_HTML;
   document.getElementById('sid-title-3d').textContent = 'Select a structure';
-  document.getElementById('sid-sub-3d').textContent = 'Tap a hotspot';
+  document.getElementById('sid-sub-3d').textContent = 'Tap any part of the model';
   document.getElementById('topbar-sub').textContent = `Viewing ${org.name} — ${org.tagline || ''} · ${APP_VERSION}`;
   if(typeof THREE !== 'undefined' && glReady){
     try{ loadOrgInto3D(org); resetView(); }

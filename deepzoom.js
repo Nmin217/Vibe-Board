@@ -418,6 +418,7 @@ function dzNormalizeReusedMaterials(root){
 function dzBuildOrganismTier(isPlant, color){
   const grp = new THREE.Group();
   const positions = isPlant ? buildPlantModel(grp) : buildWormModel(grp);
+  showWormOrgans(grp);
   dzNormalizeReusedMaterials(grp);
 
   const hotspots = (currentOrg.hotspots3d || []).map(hs => {
@@ -834,7 +835,7 @@ function dzOnLeaveView(){
    ============================================================ */
 function dzSelectHotspot(tierId, hsId){
   dzActiveHsKey = tierId + ':' + hsId;
-  if(dzDom.partsList) Array.from(dzDom.partsList.children).forEach(row => row.classList.toggle('active', row.dataset.hsKey === dzActiveHsKey));
+  if(dzDom.partsList && tierId === dzPartsListTierId) markActivePart(dzDom.partsList, hsId);
   const entry = dzGetOrBuildTier(tierId);
   const hs = entry.hotspots.find(h => h.id === hsId);
   if(!hs) return;
@@ -845,14 +846,12 @@ function dzSelectHotspot(tierId, hsId){
 }
 
 /* ---- Click anywhere on the model to select what's under the cursor ----
-   Casts a ray into the tier on screen and maps the mesh it hits back to
-   that tier's hotspot. Enclosing shells (cell membrane/wall, nuclear
+   Uses pickPartAt() (app.js) on the tier on screen, mapping meshes back to
+   that tier's hotspots. Enclosing shells (cell membrane/wall, nuclear
    envelope) cover everything inside them, so a hit on something inside
    wins over the shell around it. A click on an unlabelled part of the
    model (e.g. the worm's body wall) picks the nearest label instead. */
 const DZ_ENCLOSING = new Set(['wall', 'membrane', 'envelope']);
-const dzRaycaster = typeof THREE !== 'undefined' ? new THREE.Raycaster() : null;
-if(dzRaycaster) dzRaycaster.params.Line.threshold = 0.01;
 function dzPickTierId(){
   const st = dzGetTierState(dzZoom);
   return (st.next && st.blend >= 0.5) ? st.next.id : st.tier.id;
@@ -866,53 +865,18 @@ function dzMeshMap(entry){
   return (entry._meshMap = map);
 }
 function dzHotspotAt(clientX, clientY){
-  if(!dzReady || !dzRaycaster || !currentOrg) return null;
+  if(!dzReady || !currentOrg) return null;
   const tierId = dzPickTierId();
   const entry = dzGetOrBuildTier(tierId);
   if(!entry) return null;
-  const rect = dzDom.canvas.getBoundingClientRect();
   const map = dzMeshMap(entry);
-  let anyHit = false;
-  const castAt = (x, y) => {
-    const ndc = new THREE.Vector2(((x - rect.left) / rect.width) * 2 - 1, -((y - rect.top) / rect.height) * 2 + 1);
-    dzRaycaster.setFromCamera(ndc, dzCamera);
-    const hits = dzRaycaster.intersectObject(entry.group, true);
-    if(hits.length) anyHit = true;
-    let shell = null, first = null;
-    for(const h of hits){
-      let o = h.object, hs = null;
-      while(o && o !== entry.group && !(hs = map.get(o))) o = o.parent;
-      if(!hs) continue;
-      if(first){ if(hs.inside === first.id) return hs; } // visible through the part in front
-      else if(!DZ_ENCLOSING.has(hs.id)) first = hs;
-      else if(!shell) shell = hs;
-    }
-    return first || shell;
-  };
-  let found = castAt(clientX, clientY);
-  // Thin parts (DNA rungs, ER sheets, Golgi arcs) are easy to miss by a few
-  // pixels, so a near-miss also checks a small ring around the click.
-  for(const r of [8, 16]){
-    if(found) break;
-    for(let k = 0; k < 8 && !found; k++){
-      const a = k * Math.PI / 4;
-      found = castAt(clientX + Math.cos(a) * r, clientY + Math.sin(a) * r);
-    }
-  }
-  if(found) return { tierId, hs: found };
-  // Nothing labelled under the cursor: nearest label on screen, anywhere on
-  // the model, or within a short reach of it when the click missed entirely.
-  const reach = anyHit ? Infinity : 110;
-  let best = null, bestD = reach;
-  const v = new THREE.Vector3();
-  entry.hotspots.forEach(hs => {
-    v.set(hs.localPos[0], hs.localPos[1], hs.localPos[2]);
-    entry.group.localToWorld(v).project(dzCamera);
-    if(v.z > 1) return;
-    const d = Math.hypot((v.x * 0.5 + 0.5) * rect.width + rect.left - clientX, (-v.y * 0.5 + 0.5) * rect.height + rect.top - clientY);
-    if(d < bestD){ bestD = d; best = hs; }
+  const hs = pickPartAt(clientX, clientY, {
+    canvas: dzDom.canvas, camera: dzCamera, group: entry.group, parts: entry.hotspots, reach: 110,
+    partOf: mesh => map.get(mesh) || null,
+    posOf: h => entry.group.localToWorld(new THREE.Vector3(h.localPos[0], h.localPos[1], h.localPos[2])),
+    isShell: h => DZ_ENCLOSING.has(h.id)
   });
-  return best ? { tierId, hs: best } : null;
+  return hs ? { tierId, hs } : null;
 }
 
 /* Sidebar list of every part in the CURRENT tier. Uses the same
@@ -923,28 +887,10 @@ function dzUpdatePartsList(tierId){
   if(!dzDom.partsList || tierId === dzPartsListTierId) return;
   dzPartsListTierId = tierId;
   const entry = dzGetOrBuildTier(tierId);
-  dzDom.partsList.innerHTML = '';
   if(!entry) return;
-  entry.hotspots.forEach(hs => {
-    const row = document.createElement('div');
-    row.className = 'dz-part-row';
-    row.dataset.hsKey = tierId + ':' + hs.id;
-    row.tabIndex = 0;
-    row.setAttribute('role', 'button');
-    const dot = document.createElement('div');
-    dot.className = 'dz-part-dot';
-    dot.style.background = hs.color;
-    dot.style.color = hs.color;
-    const label = document.createElement('span');
-    label.textContent = hs.label;
-    row.appendChild(dot);
-    row.appendChild(label);
-    row.classList.toggle('active', row.dataset.hsKey === dzActiveHsKey);
-    const handler = () => dzSelectHotspot(tierId, hs.id);
-    row.addEventListener('click', handler);
-    row.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') handler(); });
-    dzDom.partsList.appendChild(row);
-  });
+  renderPartsList(dzDom.partsList, entry.hotspots.map(h => ({ key: h.id, label: h.label, color: h.color })),
+    dzActiveHsKey && dzActiveHsKey.startsWith(tierId + ':') ? dzActiveHsKey.slice(tierId.length + 1) : null,
+    id => dzSelectHotspot(tierId, id));
 }
 
 /* ============================================================

@@ -1,3 +1,16 @@
+## v50 — December 28, 2026
+
+### 3D Anatomy: click the model itself
+Works like Deep Zoom now. Click or tap any part of the worm or plant to
+select it; the lettered dots are gone. Click empty space to deselect.
+- The side panel lists every part, so nothing depends on finding it.
+- The worm's body is see-through (as the real animal is), so its organs
+  are visible before you pick one. Same in Deep Zoom's Organism level.
+- Petals now light up together with the flower.
+- The starting view fits the whole model at any window size (the plant's
+  flower and roots used to run off the screen).
+- Both tabs share one picking routine (`pickPartAt` in `app.js`).
+
 ## v49 — December 28, 2026
 
 ### Deep Zoom: lettered dots removed

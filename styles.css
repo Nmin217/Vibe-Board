@@ -156,13 +156,6 @@ canvas#gl-canvas{display:block;width:100%;height:100%;touch-action:none}
   display:inline-block;margin-top:6px;padding:2px 8px;border-radius:99px;
   background:rgba(255,92,148,.18);color:#ff9dbc;font-size:10.5px;font-weight:600;
 }
-.hs-dot{
-  position:absolute;width:30px;height:30px;border-radius:50%;border:2.5px solid;
-  display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;
-  cursor:pointer;transform:translate(-50%,-50%);transition:transform .15s,opacity .15s;
-  pointer-events:all;user-select:none;backdrop-filter:blur(2px);
-}
-.hs-dot:hover,.hs-dot.active{transform:translate(-50%,-50%) scale(1.25);box-shadow:0 0 0 4px rgba(255,255,255,.13)}
 .drag-hint{
   position:absolute;bottom:18px;left:50%;transform:translateX(-50%);
   font-size:13px;color:rgba(255,255,255,.35);pointer-events:none;white-space:nowrap;
@@ -258,19 +251,20 @@ canvas#gl-canvas{display:block;width:100%;height:100%;touch-action:none}
 }
 .dz-tier-chip.active{background:rgba(55,138,221,.3);color:#fff;font-weight:600}
 
-.dz-parts-list{
+.parts-list{
   display:flex; flex-direction:column; gap:2px;
   padding:10px 16px; border-bottom:1px solid var(--border,rgba(255,255,255,.08));
 }
-.dz-part-row{
+.parts-list:empty{display:none}
+.part-row{
   display:flex; align-items:center; gap:10px;
   padding:7px 8px; border-radius:8px; cursor:pointer;
   font-size:13px; color:var(--text-2,rgba(255,255,255,.75));
   transition:background .15s;
 }
-.dz-part-row:hover{background:rgba(255,255,255,.06)}
-.dz-part-row.active{background:rgba(55,138,221,.18); color:#fff}
-.dz-part-dot{
+.part-row:hover{background:rgba(255,255,255,.06)}
+.part-row.active{background:rgba(55,138,221,.18); color:#fff}
+.part-dot{
   width:10px; height:10px; border-radius:50%; flex:0 0 auto;
   box-shadow:0 0 6px currentColor;
 }
@@ -523,7 +517,7 @@ body.kiosk-mode .add-org-btn{
 
 /* Visible focus states for accessibility on kiosk + keyboard nav */
 .view-btn:focus-visible,.org-tab:focus-visible,.pill-btn:focus-visible,
-.ctrl-btn:focus-visible,.mode-chip:focus-visible,.hs-dot:focus-visible,
+.ctrl-btn:focus-visible,.mode-chip:focus-visible,.part-row:focus-visible,
 .img-hs-ring:focus-visible,.deep-btn:focus-visible,.fullscreen-btn:focus-visible{
   outline:2px solid #7FB6EE;outline-offset:2px;
 }
