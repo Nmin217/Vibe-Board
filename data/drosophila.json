@@ -1,0 +1,1163 @@
+{
+  "id": "dme",
+  "name": "Drosophila melanogaster",
+  "commonName": "Fruit fly",
+  "abbr": "Dm",
+  "color": "#E0633A",
+  "tagline": "Insect · 139,255 brain neurons · ~3 mm · over a century of genetics",
+  "model": {
+    "type": "fly",
+    "lengthUnits": 1.0
+  },
+  "hotspots3d": [
+    {
+      "id": "brain",
+      "label": "B",
+      "color": "#FF8AC4",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Brain",
+      "sub": "139,255 neurons, fully mapped",
+      "data": {
+        "neurons": "139,255 (adult female)",
+        "synapses": "~50 million",
+        "function": "Vision, smell, memory, navigation and behaviour"
+      }
+    },
+    {
+      "id": "eye",
+      "label": "E",
+      "color": "#E0402E",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Compound eye",
+      "sub": "~750 tiny lenses per eye",
+      "data": {
+        "ommatidia": "~750-800 per eye",
+        "photoreceptors": "8 per ommatidium",
+        "function": "Wide-angle, very fast vision"
+      }
+    },
+    {
+      "id": "antenna",
+      "label": "A",
+      "color": "#F0B030",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Antennae",
+      "sub": "Nose, ear and wind sensor",
+      "data": {
+        "segments": "3 + feathery arista",
+        "function": "Smell, hearing, wind and humidity sensing"
+      }
+    },
+    {
+      "id": "proboscis",
+      "label": "P",
+      "color": "#C98B5A",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Proboscis",
+      "sub": "Extendable mouthparts",
+      "data": {
+        "function": "Tasting and drinking food"
+      }
+    },
+    {
+      "id": "wing",
+      "label": "W",
+      "color": "#7FC4E8",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Wings",
+      "sub": "One pair, beating ~200× a second",
+      "data": {
+        "pairs": "1",
+        "beat": "~200 per second",
+        "function": "Flight, and the male's courtship song"
+      }
+    },
+    {
+      "id": "haltere",
+      "label": "H",
+      "color": "#E8E070",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Halteres",
+      "sub": "Built-in gyroscopes",
+      "data": {
+        "pairs": "1",
+        "function": "Sensing body rotation in flight"
+      }
+    },
+    {
+      "id": "muscle",
+      "label": "M",
+      "color": "#D05A5A",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Flight muscles",
+      "sub": "Fill most of the thorax",
+      "data": {
+        "function": "Power for flight"
+      }
+    },
+    {
+      "id": "vnc",
+      "label": "V",
+      "color": "#A98BFF",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Ventral nerve cord",
+      "sub": "The fly's 'spinal cord'",
+      "data": {
+        "function": "Controls legs and wings; carries signals to and from the brain"
+      }
+    },
+    {
+      "id": "leg",
+      "label": "L",
+      "color": "#B9834A",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Legs",
+      "sub": "Six jointed legs that also taste",
+      "data": {
+        "pairs": "3",
+        "function": "Walking, grooming, tasting"
+      }
+    },
+    {
+      "id": "gut",
+      "label": "G",
+      "color": "#E08A3A",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Gut",
+      "sub": "A long, coiled tube",
+      "data": {
+        "function": "Digestion, absorption and defence"
+      }
+    },
+    {
+      "id": "ovary",
+      "label": "O",
+      "color": "#F2E3B0",
+      "pos": [
+        0,
+        0,
+        0
+      ],
+      "name": "Ovaries",
+      "sub": "Egg production lines",
+      "data": {
+        "pairs": "1",
+        "function": "Making eggs"
+      }
+    }
+  ],
+  "data": {
+    "brain": {
+      "anatomy": {
+        "desc": "Smaller than a poppy seed, it fills the head between the eyes. In 2024 scientists finished the wiring map of a whole adult female brain: 139,255 neurons, about 50 million connections and more than 8,400 cell types.",
+        "tags": [
+          "connectome",
+          "139,255 neurons",
+          "8,400+ cell types"
+        ]
+      },
+      "genetics": {
+        "desc": "Genes first found in flies explain how brains work: period runs the body clock (2017 Nobel Prize), dunce and rutabaga are needed for memory, and Shaker encodes a potassium channel.",
+        "tags": [
+          "period",
+          "dunce",
+          "rutabaga",
+          "Shaker"
+        ]
+      },
+      "experiment": {
+        "desc": "Thousands of GAL4 lines switch on a tool in just a few chosen cell types, so researchers can watch neurons with GCaMP, or turn them on with light, while the fly behaves.",
+        "tags": [
+          "GAL4/UAS",
+          "split-GAL4",
+          "GCaMP",
+          "optogenetics"
+        ]
+      }
+    },
+    "eye": {
+      "anatomy": {
+        "desc": "Each eye is a dome of roughly 750-800 units called ommatidia. Every one has its own lens and eight light-sensing cells (R1-R8). The picture is coarse, but the eye sees fast flicker far better than ours.",
+        "tags": [
+          "ommatidia",
+          "R1-R8",
+          "lens"
+        ]
+      },
+      "genetics": {
+        "desc": "The white gene was the first fly mutant: in 1910 Thomas Hunt Morgan used it to show that a gene sits on the X chromosome. eyeless/Pax6 can switch on a whole eye in the wrong place.",
+        "tags": [
+          "white",
+          "eyeless/Pax6",
+          "sevenless"
+        ]
+      },
+      "experiment": {
+        "desc": "The fly survives without eyes in the lab, so eye shape is a handy readout. 'Rough eye' screens uncovered parts of the Ras pathway and test genes linked to human brain disease.",
+        "tags": [
+          "rough-eye screen",
+          "Ras pathway",
+          "neurodegeneration"
+        ]
+      }
+    },
+    "antenna": {
+      "anatomy": {
+        "desc": "The third segment is covered with hairs that smell the air. The feathery arista catches sound and wind and twists the segment, and Johnston's organ in the second segment feels that twist.",
+        "tags": [
+          "olfaction",
+          "arista",
+          "Johnston's organ"
+        ]
+      },
+      "genetics": {
+        "desc": "Most smell neurons use one type of odorant receptor (Or genes) plus the shared partner Orco. In Antennapedia mutants a Hox gene is active in the wrong place and legs grow here instead. Try the mutant switch.",
+        "tags": [
+          "Orco",
+          "Or genes",
+          "Antennapedia"
+        ]
+      },
+      "experiment": {
+        "desc": "Puffing a smell at the antenna and recording from single hairs shows which receptor detects which chemical. This mapped the fly's sense of smell receptor by receptor.",
+        "tags": [
+          "single-sensillum recording",
+          "olfaction"
+        ]
+      }
+    },
+    "proboscis": {
+      "anatomy": {
+        "desc": "A folding, straw-like mouth that ends in two spongy pads (labella). Flies sponge up liquid food, and taste hairs on the pads check it first. They also taste with their feet.",
+        "tags": [
+          "feeding",
+          "labellum",
+          "taste"
+        ]
+      },
+      "genetics": {
+        "desc": "Gustatory receptor (Gr) genes detect sugar and bitter chemicals. Gr21a and Gr63a, which sit on the antenna, work together to detect carbon dioxide.",
+        "tags": [
+          "Gr genes",
+          "Gr5a",
+          "Gr66a"
+        ]
+      },
+      "experiment": {
+        "desc": "Touch sugar to a hungry fly's leg and the proboscis pops out. This proboscis extension reflex is a simple test of taste, hunger and learning.",
+        "tags": [
+          "PER assay",
+          "feeding"
+        ]
+      }
+    },
+    "wing": {
+      "anatomy": {
+        "desc": "True flies have just two wings; the hind pair became halteres. Each wing is two thin sheets of cuticle stiffened by veins. Males also vibrate one wing to sing to females.",
+        "tags": [
+          "veins",
+          "flight",
+          "courtship song"
+        ]
+      },
+      "genetics": {
+        "desc": "Vein patterns read out major cell signals. A notched wing edge gave the Notch gene its name; wingless named half of the Wnt family.",
+        "tags": [
+          "Notch",
+          "wingless/Wnt",
+          "dpp/BMP"
+        ]
+      },
+      "experiment": {
+        "desc": "The wing grows from a flat sheet of cells in the larva, the wing imaginal disc. It is a favourite place to study how tissues control their size and pattern.",
+        "tags": [
+          "imaginal disc",
+          "growth control"
+        ]
+      }
+    },
+    "haltere": {
+      "anatomy": {
+        "desc": "Small clubs that beat along with the wings. When the body turns, forces bend their base, and sensors there tell the fly how it is rotating so it can correct within a few wingbeats.",
+        "tags": [
+          "gyroscope",
+          "campaniform sensilla",
+          "balance"
+        ]
+      },
+      "genetics": {
+        "desc": "Halteres are changed hind wings. The Hox gene Ultrabithorax (Ubx) makes the difference: without it, they turn into a second pair of wings, the famous four-winged fly.",
+        "tags": [
+          "Ultrabithorax",
+          "Hox genes",
+          "bithorax complex"
+        ]
+      },
+      "experiment": {
+        "desc": "Ed Lewis's studies of four-winged flies revealed how Hox genes lay out a body. That work shared the 1995 Nobel Prize, and the same gene family patterns our own bodies.",
+        "tags": [
+          "Hox",
+          "1995 Nobel Prize"
+        ]
+      }
+    },
+    "muscle": {
+      "anatomy": {
+        "desc": "They don't pull on the wings directly. Two sets squeeze the thorax in turn, and the springy shell flips the wings. Stretching triggers the next contraction, so the wings beat faster than nerves fire.",
+        "tags": [
+          "indirect flight muscle",
+          "stretch activation"
+        ]
+      },
+      "genetics": {
+        "desc": "Fly muscles use the same building blocks as ours: actin, myosin and giant elastic proteins related to titin. pink1 and parkin mutants lose healthy flight-muscle mitochondria.",
+        "tags": [
+          "pink1",
+          "parkin",
+          "myosin"
+        ]
+      },
+      "experiment": {
+        "desc": "pink1 and parkin are also linked to inherited Parkinson's disease. Studies in fly muscle showed that the two genes act in one pathway that looks after mitochondria.",
+        "tags": [
+          "Parkinson's disease",
+          "mitochondria"
+        ]
+      }
+    },
+    "vnc": {
+      "anatomy": {
+        "desc": "A large nerve centre in the lower thorax, joined to the brain through the neck. Its circuits run walking and flight, much like a spinal cord. It has its own wiring maps too.",
+        "tags": [
+          "motor neurons",
+          "neck connective",
+          "connectome"
+        ]
+      },
+      "genetics": {
+        "desc": "Hox genes give each part of the cord its identity, so the circuits for each pair of legs are built differently. Motor neurons here signal with glutamate, not acetylcholine as ours do.",
+        "tags": [
+          "Hox genes",
+          "glutamate"
+        ]
+      },
+      "experiment": {
+        "desc": "Lighting up a single type of 'descending' neuron from the brain can make a fly walk, turn or groom, showing which cells carry which command.",
+        "tags": [
+          "descending neurons",
+          "optogenetics"
+        ]
+      }
+    },
+    "leg": {
+      "anatomy": {
+        "desc": "Each leg has jointed segments ending in claws and sticky pads for walking up walls. Taste hairs on the feet sample whatever the fly lands on.",
+        "tags": [
+          "tarsus",
+          "tripod walk",
+          "taste hairs"
+        ]
+      },
+      "genetics": {
+        "desc": "Distal-less helps make the outer leg segments. Hox genes decide which of the three pairs a leg will be. Only males have sex combs, dark bristles on the front legs.",
+        "tags": [
+          "Distal-less",
+          "Hox genes",
+          "sex comb"
+        ]
+      },
+      "experiment": {
+        "desc": "Flies climb upward when tapped down. How well they do it with age, the climbing assay, is a standard test for nerve and muscle disease models.",
+        "tags": [
+          "climbing assay",
+          "ageing"
+        ]
+      }
+    },
+    "gut": {
+      "anatomy": {
+        "desc": "Food goes from the crop (a storage pouch) into the midgut, which digests and absorbs it, then the hindgut. The gut lining renews itself using stem cells, as ours does.",
+        "tags": [
+          "midgut",
+          "crop",
+          "stem cells"
+        ]
+      },
+      "genetics": {
+        "desc": "Notch signals decide what each new gut cell becomes. Imd and Toll defence genes fight germs. Toll in flies led researchers to our own Toll-like receptors.",
+        "tags": [
+          "Notch",
+          "Toll",
+          "Imd"
+        ]
+      },
+      "experiment": {
+        "desc": "Fly gut stem cells are used to study infection, ageing and tumour growth. Work on Toll in fly immunity shared the 2011 Nobel Prize.",
+        "tags": [
+          "intestinal stem cells",
+          "2011 Nobel Prize"
+        ]
+      }
+    },
+    "ovary": {
+      "anatomy": {
+        "desc": "Each ovary is a bundle of about 16-20 tubes (ovarioles). Stem cells sit at one end and finished eggs leave at the other, so every stage of egg-making lies in a row. This model shows a female.",
+        "tags": [
+          "ovariole",
+          "germline stem cells",
+          "female"
+        ]
+      },
+      "genetics": {
+        "desc": "The mother loads each egg with bicoid RNA at the head end and nanos RNA at the tail end. Those two signals tell the embryo which way round it is.",
+        "tags": [
+          "bicoid",
+          "nanos",
+          "oskar"
+        ]
+      },
+      "experiment": {
+        "desc": "The ovary is where stem-cell 'niches' were worked out in detail: neighbouring cells send the signal (Dpp) that keeps a stem cell a stem cell.",
+        "tags": [
+          "stem-cell niche",
+          "dpp"
+        ]
+      }
+    }
+  },
+  "brain": {
+    "name": "Fruit fly brain",
+    "hotspots3d": [
+      {
+        "id": "medulla",
+        "label": "M",
+        "color": "#4DA3FF",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Medulla",
+        "sub": "Largest part of the optic lobe",
+        "data": {}
+      },
+      {
+        "id": "lobula",
+        "label": "L",
+        "color": "#38D6C8",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Lobula & lobula plate",
+        "sub": "Motion and object detection",
+        "data": {}
+      },
+      {
+        "id": "antennal",
+        "label": "A",
+        "color": "#FFB02E",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Antennal lobes",
+        "sub": "First stop for smell",
+        "data": {
+          "glomeruli": "~50 per lobe"
+        }
+      },
+      {
+        "id": "mushroom",
+        "label": "K",
+        "color": "#5BE06A",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Mushroom bodies",
+        "sub": "Learning and memory",
+        "data": {
+          "kenyon_cells": "~2,000 per side"
+        }
+      },
+      {
+        "id": "ellipsoid",
+        "label": "E",
+        "color": "#FF5F6D",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Ellipsoid body",
+        "sub": "The fly's inner compass",
+        "data": {}
+      },
+      {
+        "id": "fan",
+        "label": "F",
+        "color": "#FF8A3D",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Fan-shaped body",
+        "sub": "Choosing where to go",
+        "data": {}
+      },
+      {
+        "id": "bridge",
+        "label": "R",
+        "color": "#FF7AD9",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Protocerebral bridge",
+        "sub": "18 steps across the midline",
+        "data": {
+          "glomeruli": "18"
+        }
+      },
+      {
+        "id": "horn",
+        "label": "H",
+        "color": "#C7E85A",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Lateral horns",
+        "sub": "Built-in reactions to smell",
+        "data": {}
+      },
+      {
+        "id": "sez",
+        "label": "S",
+        "color": "#B59CFF",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "Subesophageal zone",
+        "sub": "Taste, feeding and output",
+        "data": {}
+      },
+      {
+        "id": "pathway",
+        "label": "N",
+        "color": "#FFFFFF",
+        "pos": [
+          0,
+          0,
+          0
+        ],
+        "name": "A smell pathway",
+        "sub": "From antenna to memory",
+        "data": {}
+      }
+    ],
+    "data": {
+      "medulla": {
+        "anatomy": {
+          "desc": "The biggest vision centre in the fly brain. About 750-800 repeating columns, one for each lens in the eye, keep the picture in order while the cells pick out edges, colour and motion.",
+          "tags": [
+            "optic lobe",
+            "columns",
+            "vision"
+          ]
+        },
+        "genetics": {
+          "desc": "Histamine from the photoreceptors carries the light signal in. Many cell types here have names such as L1, Mi1 and Tm3 and can be labelled one by one with GAL4 lines.",
+          "tags": [
+            "histamine",
+            "Mi1",
+            "Tm3"
+          ]
+        },
+        "experiment": {
+          "desc": "The optic lobes hold more than half of the brain's neurons. Their full wiring shows step by step how the fly works out which way something is moving.",
+          "tags": [
+            "motion vision",
+            "connectome"
+          ]
+        }
+      },
+      "lobula": {
+        "anatomy": {
+          "desc": "Two linked areas behind the medulla. The lobula responds to objects such as a looming shadow. The lobula plate has four layers, one each for up, down, left and right motion.",
+          "tags": [
+            "lobula",
+            "lobula plate",
+            "motion"
+          ]
+        },
+        "genetics": {
+          "desc": "T4 cells detect moving bright edges and T5 cells moving dark edges. Each comes in four kinds, one for each direction.",
+          "tags": [
+            "T4",
+            "T5"
+          ]
+        },
+        "experiment": {
+          "desc": "Switch off T4 and T5 and a fly can no longer see motion, though it still sees light. Cells called LPLC2 spot looming objects and help trigger the escape jump.",
+          "tags": [
+            "LPLC2",
+            "escape",
+            "optomotor response"
+          ]
+        }
+      },
+      "antennal": {
+        "anatomy": {
+          "desc": "Two round clusters of about 50 'glomeruli', like tiny berries. All the smell neurons that use the same receptor meet in the same glomerulus, so each smell lights up its own pattern.",
+          "tags": [
+            "glomeruli",
+            "olfaction"
+          ]
+        },
+        "genetics": {
+          "desc": "Each glomerulus matches one odorant receptor or a small set. DM and VA style names give its position; DA1 responds to the male pheromone cVA.",
+          "tags": [
+            "Or genes",
+            "Orco",
+            "DA1"
+          ]
+        },
+        "experiment": {
+          "desc": "Imaging the lobe while puffing smells shows the 'smell code' as a map of glowing spots. Our own olfactory bulb is laid out in the same way.",
+          "tags": [
+            "calcium imaging",
+            "smell code"
+          ]
+        }
+      },
+      "mushroom": {
+        "anatomy": {
+          "desc": "About 2,000 Kenyon cells on each side send their fibres down a stalk into L-shaped lobes. Each smell activates only a few of them, giving it a nearly unique tag that can be linked to good or bad.",
+          "tags": [
+            "Kenyon cells",
+            "memory",
+            "α/β/γ lobes"
+          ]
+        },
+        "genetics": {
+          "desc": "dunce and rutabaga, the first learning genes, act here through the messenger cAMP. Dopamine neurons deliver the 'reward' or 'punishment' that changes the connections.",
+          "tags": [
+            "dunce",
+            "rutabaga",
+            "dopamine",
+            "cAMP"
+          ]
+        },
+        "experiment": {
+          "desc": "Pair a smell with a mild shock and flies avoid it afterwards. Activate the right dopamine neurons with light instead, and they 'remember' a shock that never happened.",
+          "tags": [
+            "odour learning",
+            "optogenetics"
+          ]
+        }
+      },
+      "ellipsoid": {
+        "anatomy": {
+          "desc": "A small ring in the centre of the brain. One 'bump' of activity sits on the ring and moves round it as the fly turns, like a compass needle. It keeps track even in the dark.",
+          "tags": [
+            "compass",
+            "heading",
+            "ring"
+          ]
+        },
+        "genetics": {
+          "desc": "The compass cells are called E-PG neurons: each links one wedge of this ring to one glomerulus of the protocerebral bridge. P-EN neurons push the bump round when the fly turns.",
+          "tags": [
+            "E-PG",
+            "P-EN"
+          ]
+        },
+        "experiment": {
+          "desc": "Scientists watched the bump in flies walking on a floating ball in virtual reality. It works much like head-direction cells in rats and mice.",
+          "tags": [
+            "virtual reality",
+            "GCaMP",
+            "head direction"
+          ]
+        }
+      },
+      "fan": {
+        "anatomy": {
+          "desc": "A layered, curved sheet just behind the ellipsoid body. It combines the compass with the fly's movement and goals to work out which way it is travelling and which way to steer.",
+          "tags": [
+            "central complex",
+            "steering",
+            "layers"
+          ]
+        },
+        "genetics": {
+          "desc": "Its columns have repeating cell types, and layers of 'tangential' cells carry signals such as hunger and sleep need across all of them.",
+          "tags": [
+            "columnar neurons",
+            "tangential neurons"
+          ]
+        },
+        "experiment": {
+          "desc": "Turning on certain cells in its upper (dorsal) layers puts flies to sleep, so it is also studied for how the brain tracks the need for sleep.",
+          "tags": [
+            "sleep",
+            "navigation"
+          ]
+        }
+      },
+      "bridge": {
+        "anatomy": {
+          "desc": "A handlebar-shaped bar at the back of the brain with 18 glomeruli in a row, across both halves. It carries copies of the compass signal, one on the left and one on the right.",
+          "tags": [
+            "18 glomeruli",
+            "central complex"
+          ]
+        },
+        "genetics": {
+          "desc": "E-PG neurons bring the heading signal in from the ellipsoid body. P-EN neurons carry it back, shifted by one step, which is how the compass can turn.",
+          "tags": [
+            "E-PG",
+            "P-EN"
+          ]
+        },
+        "experiment": {
+          "desc": "Recording here in walking and flying flies showed that the position of the bump follows the direction the fly is facing.",
+          "tags": [
+            "heading",
+            "electrophysiology"
+          ]
+        }
+      },
+      "horn": {
+        "anatomy": {
+          "desc": "Smell signals go two ways: to the mushroom bodies for learned smells and here for inborn reactions, such as liking food smells or avoiding danger.",
+          "tags": [
+            "innate behaviour",
+            "olfaction"
+          ]
+        },
+        "genetics": {
+          "desc": "Projection neurons of the same type end in nearly the same place in every fly, unlike their scattered endings in the mushroom body.",
+          "tags": [
+            "projection neurons",
+            "stereotyped wiring"
+          ]
+        },
+        "experiment": {
+          "desc": "Silencing chosen cells here changes a fly's natural response to a smell without wiping out what it has learned.",
+          "tags": [
+            "innate vs learned"
+          ]
+        }
+      },
+      "sez": {
+        "anatomy": {
+          "desc": "The lowest part of the brain, under the hole where the food pipe passes through. Taste signals from the mouth arrive here, and motor neurons for the proboscis leave from here.",
+          "tags": [
+            "taste",
+            "feeding",
+            "motor control"
+          ]
+        },
+        "genetics": {
+          "desc": "Neurons carrying the sugar receptor Gr64f or the bitter receptor Gr66a end here in separate zones.",
+          "tags": [
+            "Gr64f",
+            "Gr66a"
+          ]
+        },
+        "experiment": {
+          "desc": "One pair of neurons called Fdg (feeding) can start a whole eating sequence when switched on. Many 'descending' neurons to the body also start in this area.",
+          "tags": [
+            "feeding program",
+            "descending neurons"
+          ]
+        }
+      },
+      "pathway": {
+        "anatomy": {
+          "desc": "Follow three kinds of real neuron: a smell neuron from the antenna reaches one glomerulus; a projection neuron carries the signal up to the mushroom body and lateral horn; a Kenyon cell runs down into the lobes.",
+          "tags": [
+            "projection neuron",
+            "Kenyon cell",
+            "circuit"
+          ]
+        },
+        "genetics": {
+          "desc": "Each kind can be labelled by its own GAL4 line. GH146-GAL4 is a well-known one that marks many projection neurons.",
+          "tags": [
+            "GH146-GAL4",
+            "GAL4/UAS"
+          ]
+        },
+        "experiment": {
+          "desc": "In the finished wiring map you can start at any one neuron and list every partner it connects with. Shapes here are simplified, but the route is the real one.",
+          "tags": [
+            "FlyWire",
+            "connectomics"
+          ]
+        }
+      }
+    }
+  },
+  "imagery": [
+    {
+      "id": "brain",
+      "label": "Whole brain, front view",
+      "type": "microscopy",
+      "modality": "Confocal fluorescence",
+      "mag": "20×",
+      "desc": "An adult fly brain, about half a millimetre wide. Magenta marks neuropil, the areas packed with synapses (nc82 antibody); green marks the mushroom bodies (OK107-GAL4 > GFP); blue marks cell nuclei (DAPI), which sit in a rind around the outside.",
+      "image": "procedural:brain",
+      "video": null,
+      "regions": [
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Mushroom body",
+          "color": "#3DDC73",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Antennal lobe",
+          "color": "#FFB02E",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Optic lobe",
+          "color": "#4D9EFF",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Ellipsoid body",
+          "color": "#FF5F6D",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        }
+      ]
+    },
+    {
+      "id": "sem",
+      "label": "Compound eye",
+      "type": "microscopy",
+      "modality": "Scanning electron",
+      "mag": "200×",
+      "desc": "The surface of the head and eye, imaged by scanning electron microscopy. Each bump is the lens of one ommatidium, set in a near-perfect hexagonal pattern. Fine bristles between the lenses feel touch and air.",
+      "image": "procedural:sem",
+      "video": null,
+      "regions": [
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Compound eye",
+          "color": "#E0402E",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Antenna",
+          "color": "#F0B030",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Head bristles",
+          "color": "#C98B5A",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        }
+      ]
+    },
+    {
+      "id": "embryo",
+      "label": "Embryo with seven stripes",
+      "type": "microscopy",
+      "modality": "Fluorescence",
+      "mag": "20×",
+      "desc": "An embryo about 3 hours after laying, head end to the left. Blue marks thousands of nuclei near the surface; red marks the protein Even-skipped, made in seven stripes that lay out the future body segments.",
+      "image": "procedural:embryo",
+      "video": null,
+      "regions": [
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Eve stripe",
+          "color": "#FF6B4A",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Nuclei (DAPI)",
+          "color": "#7F9CFF",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Pole cells",
+          "color": "#FFD23C",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        }
+      ]
+    },
+    {
+      "id": "em",
+      "label": "Brain section",
+      "type": "microscopy",
+      "modality": "TEM",
+      "mag": "1,000×",
+      "desc": "A thin slice through a whole brain, the kind of image the wiring map was traced from. Cell bodies form the outer rind; the inside is a dense felt of nerve fibres. The map used about 7,000 slices like this.",
+      "image": "procedural:em",
+      "video": null,
+      "regions": [
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Cell body rind",
+          "color": "#7F9CFF",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Neuropil",
+          "color": "#FFB37A",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        },
+        {
+          "x": 0.5,
+          "y": 0.5,
+          "label": "Trachea",
+          "color": "#8EE6C0",
+          "rx": 0.05,
+          "ry": 0.05,
+          "rot": 0
+        }
+      ]
+    }
+  ],
+  "lifecycle": [
+    {
+      "id": "egg",
+      "name": "Embryo (egg)",
+      "desc": "The egg is about half a millimetre long. Its nuclei divide about every 10 minutes at first, without building cells between them. By about 3 hours, stripes of gene activity mark out the body segments.",
+      "duration": "~1 day",
+      "tags": [
+        "Syncytium",
+        "Segmentation"
+      ],
+      "color": "#7F77DD"
+    },
+    {
+      "id": "l1",
+      "name": "First-instar larva (L1)",
+      "desc": "A tiny maggot about 1 mm long hatches and starts eating yeast straight away. Black mouth hooks scrape in the food.",
+      "duration": "~1 day",
+      "tags": [
+        "Hatching",
+        "Feeding"
+      ],
+      "color": "#378ADD"
+    },
+    {
+      "id": "l2",
+      "name": "Second-instar larva (L2)",
+      "desc": "The larva sheds its skin and keeps growing. Pouches inside it called imaginal discs are already multiplying: they will become the wings, legs and eyes of the adult.",
+      "duration": "~1 day",
+      "tags": [
+        "Molt",
+        "Imaginal discs"
+      ],
+      "color": "#1D9E75"
+    },
+    {
+      "id": "l3",
+      "name": "Third-instar larva (L3)",
+      "desc": "Now about 4 mm long, it leaves the food and climbs to find a dry spot. Its salivary glands hold giant striped polytene chromosomes: about 1,000 DNA copies lined up side by side.",
+      "duration": "~2 days",
+      "tags": [
+        "Wandering",
+        "Polytene chromosomes"
+      ],
+      "color": "#C9A227"
+    },
+    {
+      "id": "pupa",
+      "name": "Pupa",
+      "desc": "The larva's skin hardens into a brown case. Inside, most larval tissue is broken down and the discs unfold into an adult body, while the brain is extensively rewired. Red eyes show through near the end.",
+      "duration": "~4 days",
+      "tags": [
+        "Metamorphosis",
+        "Ecdysone"
+      ],
+      "color": "#BA7517"
+    },
+    {
+      "id": "adult",
+      "name": "Adult",
+      "desc": "The adult pushes out pale and crumpled, then its wings expand and its body darkens. Females can mate within about 8-12 hours, and egg to adult takes only about 10 days at 25 °C. Adults can live for 2 months or more.",
+      "duration": "~2 months",
+      "tags": [
+        "Eclosion",
+        "Mating",
+        "Flight"
+      ],
+      "color": "#D85A30"
+    }
+  ],
+  "workflows": [
+    {
+      "id": "gal4",
+      "name": "Light up chosen neurons (GAL4/UAS)",
+      "desc": "Make one group of brain cells glow, then image the whole brain.",
+      "color": "#E0633A",
+      "steps": [
+        {
+          "id": "s1",
+          "title": "Raise Flies",
+          "desc": "Keep fly lines in vials of cornmeal-yeast food at 25 °C. A new generation takes about 10 days.",
+          "duration": "10 days",
+          "viz": "flyvial"
+        },
+        {
+          "id": "s2",
+          "title": "Cross GAL4 × UAS",
+          "desc": "One parent makes the switch protein GAL4 only in chosen neurons. The other carries GFP behind a UAS sequence that GAL4 turns on. Only their offspring glow.",
+          "duration": "10-14 days",
+          "viz": "flycross"
+        },
+        {
+          "id": "s3",
+          "title": "Dissect the Brain",
+          "desc": "Put the adult to sleep with CO₂ or cold, then lift the brain out of the head in cold buffer with fine forceps. Fix it and stain it with antibodies.",
+          "duration": "3-5 days with staining",
+          "viz": "flydissect"
+        },
+        {
+          "id": "s4",
+          "title": "Confocal Imaging",
+          "desc": "Scan the brain layer by layer with a laser and stack the slices into a 3D picture. nc82 staining shows the neuropil as a map.",
+          "duration": "~30 min per brain",
+          "viz": "flyconfocal"
+        }
+      ]
+    },
+    {
+      "id": "connectome",
+      "name": "Map a whole brain (connectome)",
+      "desc": "How the 2024 wiring map of the fly brain was made.",
+      "color": "#A98BFF",
+      "steps": [
+        {
+          "id": "s1",
+          "title": "Slice the Brain",
+          "desc": "Stain the brain with heavy metals, set it in plastic and cut it into about 7,000 slices, each far thinner than a human hair.",
+          "duration": "weeks",
+          "viz": "flyslice"
+        },
+        {
+          "id": "s2",
+          "title": "Electron Microscopy",
+          "desc": "Photograph every slice with an electron microscope, sharp enough to see single synapses. One brain made about 21 million images.",
+          "duration": "months",
+          "viz": "flyem"
+        },
+        {
+          "id": "s3",
+          "title": "AI + Human Tracing",
+          "desc": "Software follows each neuron from slice to slice. Scientists and volunteers around the world then checked and corrected the result by hand.",
+          "duration": "years",
+          "viz": "flytrace"
+        },
+        {
+          "id": "s4",
+          "title": "Read the Wiring",
+          "desc": "List who connects to whom: 139,255 neurons and about 50 million synapses. Anyone can explore the map online.",
+          "duration": "ongoing",
+          "viz": "flygraph"
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,7 @@
 # Model Organism Explorer — VIBE Board Edition
 
-Interactive touchscreen-friendly explorer for C. elegans and Arabidopsis thaliana.
+Interactive touchscreen-friendly explorer for C. elegans, Arabidopsis thaliana
+and the fruit fly Drosophila melanogaster (with a 3D brain you can go inside).
 Built with HTML/CSS/JS + Three.js (WebGL) for the 3D anatomy view.
 
 ## How to run it
@@ -26,10 +27,9 @@ browser/kiosk app at wherever this folder is hosted.
 
 ## Requirements
 
-- Internet connection on first load (to fetch Three.js from a CDN for the 3D
-  view). If the board will run on a locked-down/offline network, download
-  https://cdnjs.cloudflare.com/ajax/libs/three.js/128/three.min.js once and
-  change the `<script src="...">` tag in index.html to a local path instead.
+- No internet needed: Three.js r160 is bundled as `three.min.js` next to
+  `index.html`. Only if that file is missing does the page fall back to the
+  same version (0.160.0) on the jsDelivr CDN.
 - Modern browser with WebGL support for the 3D Anatomy tab. If WebGL/Three.js
   fails to load for any reason, the app automatically falls back to the
   Microscopy & Imagery tab, which works with no 3D dependency at all.
@@ -37,16 +37,26 @@ browser/kiosk app at wherever this folder is hosted.
 ## File structure
 
 ```
-index.html        – page shell, loads Three.js + organisms.js + app.js + deepzoom.js + timelapse.js
+index.html        – page shell, loads Three.js + microscopy.js + microscopy-tiers.js + microscopy-fly.js + organisms.js + sculpt.js + worm-plant.js + fly.js + app.js + cell-models.js + deepzoom.js + timelapse.js
+three.min.js      – bundled Three.js r160
 styles.css        – all styling (dark kiosk theme, 1920x1080 tuned)
-organisms.js       – JSON data loader + procedural microscopy image generators
+microscopy.js      – simulated microscope: draws each organism as a specimen and renders it as DIC, fluorescence or TEM
+microscopy-tiers.js – the deeper zoom levels (tissue → DNA), each shown with the technique that can really see that scale
+microscopy-fly.js  – the fruit fly's four microscope images and their zoom levels
+organisms.js       – JSON data loader + procedural images for the deeper zoom tiers
+sculpt.js          – toolkit behind every 3D model: shapes, materials, lighting
+sculpt-worker.js   – builds the 3D shapes in the background so the page never freezes
+worm-plant.js      – C. elegans and Arabidopsis 3D models
+fly.js             – fruit fly 3D models (body, brain, life stages) and its workflow drawings
 app.js            – all app logic: 3D engine, imagery viewer, life cycle, workflows
+cell-models.js     – cells, organelles, chromosome and DNA shapes for Deep Zoom
 deepzoom.js        – Deep Zoom tab: continuous 3D LOD, organism → DNA
 timelapse.js       – Life Cycle tab: looping 3D growth time-lapse animation
 data/
   manifest.json    – registry of which organism JSON files to load
   c_elegans.json    – all C. elegans content (hotspots, imagery, life cycle, workflows)
   arabidopsis.json  – same, for Arabidopsis thaliana
+  drosophila.json   – same, for the fruit fly, plus a `brain` block
 ```
 
 ## Adding a new organism
@@ -57,29 +67,35 @@ data/
 3. Add an entry to `data/manifest.json` pointing at your new file.
 4. No code changes needed — the app loads organisms dynamically.
 
-The 3D model itself currently supports two body plans in `app.js`
-(`buildWormModel` / `buildPlantModel`). A brand-new organism with a very
-different body shape will render as a generic placeholder mesh unless you add
-a matching `build____Model()` function and wire it into `loadOrgInto3D()`.
+The 3D model itself currently supports three body plans, chosen by
+`model.type`: `worm` and `plant` (`worm-plant.js`) and `fly` (`fly.js`). A brand-new
+organism with a very different body shape will render as a generic placeholder
+mesh unless you add a matching `build____Model()` function and wire it into
+`loadOrgInto3D()`. Name each mesh after the part's `id` so clicking works.
+
+Optional extras (see the fly for examples):
+- `brain` in the JSON (`name`, `hotspots3d`, `data`) – a second 3D model
+  opened from a button; its builder is also wired into `loadOrgInto3D()`.
+- `Microscopy.registerScene()` / `registerTier()` – the organism's own
+  microscope images, used in the JSON as `"procedural:<name>"`.
 
 ## Known limitations (honest list)
 
 - **3D models are procedurally generated**, not sculpted/scanned real models.
   They're built from code (tapered tube geometry, procedural cuticle texture
-  for the worm, extruded leaf shapes for the plant) — built for a clean
+  for the worm, extruded leaf shapes for the plant, tubes and bristles for the fly) — built for a clean
   educational silhouette, not photographic realism.
-- **Imagery is procedurally generated artwork standing in for real micrographs**,
-  not real photography. Each image's `image` field in the JSON files
-  (e.g. `"procedural:dic"`) can be swapped for a real photo URL/path — the
-  viewer will draw it directly instead, no other code changes needed.
+- **Imagery is simulated, not real photography.** `microscopy.js` builds each
+  specimen from real anatomy and renders it the way the technique would
+  (DIC relief, fluorescence glow and noise, TEM density). The viewer labels
+  these "Simulated image". To use a real micrograph instead, set the image's
+  fields in the JSON:
+  - `image` – a photo URL or path (instead of e.g. `"procedural:dic"`)
+  - `credit` – shown under the description, e.g. `"WormAtlas, CC BY-NC"`
+  - `umPerPx` – optional µm per pixel of the photo file, to show a scale bar
+  - each region's `x`/`y`/`rx`/`ry` (0–1 fractions of the image) so the
+    hotspots land on the right structures
 - **Video fields are wired up but unpopulated** — the `video` field per image
   in the JSON accepts an embeddable video URL (YouTube embed, mp4, etc.) and
   the UI will show a "Watch related video" button automatically; none of the
   current entries have a real video attached.
-- **I was unable to fully test the 3D WebGL rendering myself** — my dev
-  sandbox has no internet access, so I could not load the Three.js CDN script
-  to verify the worm/plant 3D models actually render correctly. Everything
-  else (Imagery, Life Cycle, Workflows, organism switching, kiosk mode,
-  fullscreen) was tested end-to-end with a headless browser. Please check the
-  3D Anatomy tab first when you open this for real and let me know if
-  anything looks off.

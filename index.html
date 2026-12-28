@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <title>Model Organism Explorer — VIBE Board Edition</title>
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v=55">
 </head>
 <body>
 <div id="app">
@@ -15,7 +15,7 @@
       <div class="logo-badge">🧬</div>
       <div>
         <div class="topbar-title">Model Organism Explorer</div>
-        <div class="topbar-sub" id="topbar-sub">Loading organism data… · v44</div>
+        <div class="topbar-sub" id="topbar-sub">Loading organism data…</div>
       </div>
     </div>
     <div class="topbar-right">
@@ -52,6 +52,7 @@
           <div class="ctrl-btn" id="auto-btn" onclick="toggleAuto()" title="Auto-rotate">↻</div>
           <div class="ctrl-btn" id="wire-btn" onclick="toggleWire()" title="Toggle shading">◐</div>
         </div>
+        <button class="brain-view-btn" id="brain-view-btn" onclick="setBrainView(!brainViewActive)" style="display:none"></button>
         <div class="mode-bar">
           <div class="mode-chip active" id="chip-anatomy" onclick="setMode('anatomy')">👁 Anatomy</div>
           <div class="mode-chip" id="chip-genetics" onclick="setMode('genetics')">🧬 Genetics</div>
@@ -65,12 +66,12 @@
           </div>
         </div>
         <div class="drag-hint" id="drag-hint">Drag to orbit · Scroll or pinch to zoom · Right-drag or two fingers to move</div>
-        <div id="hotspot-layer" style="position:absolute;inset:0;pointer-events:none"></div>
       </div>
       <div class="sidebar" id="sidebar-3d">
-        <div class="sid-head"><div class="sid-title" id="sid-title-3d">Select a structure</div><div class="sid-sub" id="sid-sub-3d">Tap a hotspot on the model</div></div>
+        <div class="sid-head"><div class="sid-title" id="sid-title-3d">Select a structure</div><div class="sid-sub" id="sid-sub-3d">Tap any part of the model</div></div>
+        <div class="parts-list" id="parts-list-3d"></div>
         <div class="mutant-info-banner" id="mutant-info-banner" style="display:none"></div>
-        <div class="sid-body" id="sid-body-3d"><div class="sid-empty"><div class="big-icon">👆</div>Tap any labeled point on the 3D model to reveal anatomy, genetics, or experimental details.</div></div>
+        <div class="sid-body" id="sid-body-3d"><div class="sid-empty"><div class="big-icon">👆</div>Tap any part of the 3D model, or pick one from the list above, to reveal anatomy, genetics, or experimental details.</div></div>
       </div>
     </div>
 
@@ -88,6 +89,7 @@
             <div class="ctrl-btn" onclick="imgReset()" title="Reset">⟲</div>
           </div>
           <div class="img-zoom-badge" id="img-zoom-badge">100%</div>
+          <div class="img-scalebar" id="img-scalebar" style="display:none"><div class="bar"></div><span></span></div>
         </div>
         <div class="img-thumb-strip" id="img-thumb-strip"></div>
       </div>
@@ -164,12 +166,11 @@
         <div class="img-zoom-badge" id="dz-tier-badge" style="bottom:auto;top:18px;left:50%;transform:translateX(-50%)">🧫 Organism · 1.0×</div>
         <div class="dz-tier-strip" id="dz-tier-strip"></div>
         <div class="drag-hint">Drag to orbit · Scroll, pinch, or ＋ / － to dive deeper</div>
-        <div id="dz-hotspot-layer" style="position:absolute;inset:0;pointer-events:none"></div>
       </div>
       <div class="sidebar">
-        <div class="sid-head"><div class="sid-title" id="sid-title-dz">Select a structure</div><div class="sid-sub" id="sid-sub-dz">Zoom in, then tap a hotspot</div></div>
-        <div class="dz-parts-list" id="dz-parts-list"></div>
-        <div class="sid-body" id="sid-body-dz"><div class="sid-empty"><div class="big-icon">🌀</div>Scroll, pinch, or use the ＋/－ buttons to dive continuously from the whole organism down to a single DNA double helix. Tap any labeled point along the way, or pick a part from the list above.</div></div>
+        <div class="sid-head"><div class="sid-title" id="sid-title-dz">Select a structure</div><div class="sid-sub" id="sid-sub-dz">Zoom in, then tap any part</div></div>
+        <div class="parts-list" id="dz-parts-list"></div>
+        <div class="sid-body" id="sid-body-dz"><div class="sid-empty"><div class="big-icon">🌀</div>Scroll, pinch, or use the ＋/－ buttons to dive continuously from the whole organism down to a single DNA double helix. Tap any part of the model along the way, or pick one from the list above.</div></div>
       </div>
     </div>
 
@@ -212,21 +213,26 @@
     <div style="font-size:72px;margin-bottom:20px">🔬</div>
     <h1 style="font-size:42px;margin:0 0 20px 0;font-weight:300;letter-spacing:2px">Model Organism Explorer</h1>
     <p style="font-size:16px;color:#aaa;margin:0 0 40px 0;line-height:1.8">
-      An interactive journey through the cellular worlds of <strong>C. elegans</strong> and <strong>Arabidopsis thaliana</strong>.<br>
+      An interactive journey through the cellular worlds of <strong>C. elegans</strong>, <strong>Arabidopsis thaliana</strong> and the <strong>fruit fly</strong>.<br>
       Explore anatomy in stunning 3D, examine living cells through the microscope, trace life cycles, and discover the experimental techniques that reveal nature's secrets.
     </p>
     
     <div style="background:rgba(255,255,255,0.05);border:1px solid rgba(255,255,255,0.1);border-radius:12px;padding:30px;margin:30px 0;text-align:left">
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:20px;font-size:13px">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:20px;font-size:13px">
         <div>
           <div style="font-size:24px;margin-bottom:8px">🐛</div>
           <strong>C. elegans</strong><br>
-          <span style="color:#999;font-size:12px">A 1mm transparent roundworm used in developmental biology, neuroscience, and genetics for over 50 years.</span>
+          <span style="color:#999;font-size:12px">A 1mm transparent roundworm used in developmental biology, neuroscience, and genetics for more than 60 years.</span>
         </div>
         <div>
           <div style="font-size:24px;margin-bottom:8px">🌱</div>
           <strong>Arabidopsis</strong><br>
           <span style="color:#999;font-size:12px">The model plant for understanding growth, development, and how plants sense their environment.</span>
+        </div>
+        <div>
+          <div style="font-size:24px;margin-bottom:8px">🪰</div>
+          <strong>Fruit fly</strong><br>
+          <span style="color:#999;font-size:12px">Over a century of genetics, and a brain whose wiring is fully mapped: 139,255 neurons. Go inside it.</span>
         </div>
       </div>
     </div>
@@ -254,21 +260,26 @@
     setTimeout(() => document.getElementById('intro-screen').style.display = 'none', 600);
   }
 </script>
-<script src="three.min.js" onerror="loadThreeFromCDN()"></script>
+<script src="three.min.js?v=55"></script>
 <script>
-function loadThreeFromCDN(){
-  if(typeof THREE !== 'undefined') return; // Already loaded
-  var s = document.createElement('script');
-  s.src = 'https://cdn.jsdelivr.net/npm/three@latest/build/three.min.js';
-  s.onerror = function(){
-    console.error('Three.js could not be loaded. 3D view will be unavailable.');
-  };
-  document.head.appendChild(s);
-}
+  // Fallback if the bundled three.min.js is missing: load the SAME release (r160)
+  // from a CDN. Pinned on purpose -- `three@latest` no longer ships a
+  // build/three.min.js at all, so an unpinned fallback could never work.
+  // document.write keeps this synchronous, so THREE exists before app.js runs.
+  if(typeof THREE === 'undefined'){
+    document.write('<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"><\/script>');
+  }
 </script>
-<script src="organisms.js"></script>
-<script src="app.js"></script>
-<script src="deepzoom.js"></script>
-<script src="timelapse.js"></script>
+<script src="microscopy.js?v=55"></script>
+<script src="microscopy-tiers.js?v=55"></script>
+<script src="microscopy-fly.js?v=55"></script>
+<script src="organisms.js?v=55"></script>
+<script src="sculpt.js?v=55"></script>
+<script src="worm-plant.js?v=55"></script>
+<script src="fly.js?v=55"></script>
+<script src="app.js?v=55"></script>
+<script src="cell-models.js?v=55"></script>
+<script src="deepzoom.js?v=55"></script>
+<script src="timelapse.js?v=55"></script>
 </body>
 </html>
