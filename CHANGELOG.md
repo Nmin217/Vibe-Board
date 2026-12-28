@@ -1,3 +1,12 @@
+## v49 — December 28, 2026
+
+### Deep Zoom: lettered dots removed
+Now that you can click the model itself, the lettered dots only covered
+it up. Pick a part by clicking it or by choosing it in the side panel.
+The hint text says so too.
+Also fixed: the nucleus and nucleolus were hidden behind the cell
+membrane; they now show through it.
+
 ## v48 — December 7, 2026
 
 ### Deep Zoom: click anywhere on the model to select it

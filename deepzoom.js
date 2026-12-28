@@ -59,17 +59,14 @@ let dzZoom = DZ_ZOOM_MIN;
 let dzOrbit = { theta: 0.5, phi: 1.2 };   // simple fixed-radius orbit, no dolly
 let dzDragging = false, dzLastX = 0, dzLastY = 0, dzPinchDist = 0;
 let dzTierCache = {};        // key: `${orgId}:${isPlant}:${tierId}` -> { group, hotspots:[{id,label,color,localPos,fact}] }
-let dzHotspotAnchors = [];   // flattened, rebuilt whenever the org changes
 let dzActiveHsKey = null;
 let dzLastRenderTime = 0;
 const DZ_RENDER_INTERVAL = 1000 / 30;
-let dzCachedRect = null;
 
 const dzDom = {};
 function dzCacheDom(){
   dzDom.canvas = document.getElementById('dz-canvas');
   dzDom.wrap = document.getElementById('dz-canvas-wrap');
-  dzDom.hotspotLayer = document.getElementById('dz-hotspot-layer');
   dzDom.badge = document.getElementById('dz-tier-badge');
   dzDom.strip = document.getElementById('dz-tier-strip');
   dzDom.loadBadge = document.getElementById('dz-load-badge');
@@ -241,7 +238,6 @@ function dzResize(){
   dzRenderer.setSize(r.width, r.height, false);
   dzCamera.aspect = r.width / r.height;
   dzCamera.updateProjectionMatrix();
-  dzCachedRect = r;
   dzRequestRender();
 }
 
@@ -510,7 +506,8 @@ function dzBuildCellTier(isPlant, color){
   }
   group.add(membrane);
   dzAddGlowShell(group, membrane.geometry, dzShade(color, 60), 0.045, 1.04);
-  const nucleus = new THREE.Mesh(dzOrganicGeometry(0.34, 3, 0.09, 4.4), dzMakeMat(0x7f5f8a, 0.9, { emissive: 0x3a2a5f, emissiveIntensity: 0.3, roughness: 0.4, clearcoat: 0.4 }));
+  const nucleus = new THREE.Mesh(dzOrganicGeometry(0.34, 3, 0.09, 4.4), dzMakeMat(0x7f5f8a, 0.6, { emissive: 0x3a2a5f, emissiveIntensity: 0.3, roughness: 0.4, clearcoat: 0.4, depthWrite: false }));
+  nucleus.renderOrder = 0.5; // after the nucleolus inside it, before the membrane around it
   nucleus.position.set(0.05, -0.02, 0.1);
   group.add(nucleus);
   const nucleolus = new THREE.Mesh(dzOrganicGeometry(0.1, 2, 0.15, 7.7), dzMakeMat(0xffd23c, 1, { emissive: 0xaa7a00, emissiveIntensity: 0.4, roughness: 0.35, clearcoat: 0.5 }));
@@ -536,7 +533,7 @@ function dzBuildCellTier(isPlant, color){
         : "A cell membrane is only about 5–10 nanometers thick. Stack 10,000 of them and you'd barely match the width of a human hair — yet it precisely controls everything entering or leaving the cell." },
     { id:'mitochondria', label:'Mitochondria', color:'#e8a830', localPos:[0.45, 0, -0.1], mesh: mitochondria,
       fact:"Mitochondria are the cell's power plants — they convert nutrients into ATP, the energy currency nearly every process in the cell runs on." },
-    { id:'nucleolus', label:'Nucleolus', color:'#ffd23c', localPos:[0.13, 0.03, 0.28], mesh: nucleolus,
+    { id:'nucleolus', label:'Nucleolus', color:'#ffd23c', localPos:[0.13, 0.03, 0.28], mesh: nucleolus, inside: 'nucleus',
       fact:"The nucleolus is where ribosomes get built — it's the busiest-looking spot inside the nucleus because a growing cell needs a constant supply of fresh ribosomes to keep making proteins." }
   ];
   if(isPlant && chloroplasts.length){
@@ -764,6 +761,11 @@ function dzGetOrBuildTier(tierId){
   const key = `${org.id}:${isPlant}:${tierId}`;
   if(dzTierCache[key]) return dzTierCache[key];
   const built = DZ_BUILDERS[tierId](isPlant, org.color || '#888888');
+  // See-through shells must not write depth, or whatever is inside them (the
+  // nucleus in a cell) is hidden whenever the shell happens to draw first.
+  built.hotspots.filter(hs => DZ_ENCLOSING.has(hs.id)).forEach(hs => {
+    [].concat(hs.mesh).forEach(m => { m.material.depthWrite = false; m.renderOrder = 1; });
+  });
   built.group.visible = false;
   dzScene.add(built.group);
   dzTierCache[key] = built;
@@ -796,18 +798,15 @@ function dzToggleWire(){
    ============================================================ */
 function dzOnOrgChanged(){
   dzClearCache();
-  dzHotspotAnchors = [];
   dzHighlightedMeshes = []; // old meshes are about to be disposed -- drop refs, don't try to restore them
-  if(dzDom.hotspotLayer) dzDom.hotspotLayer.innerHTML = '';
   dzActiveHsKey = null;
   dzPartsListTierId = null; // force rebuild -- same tier id, but a different organism's hotspots
   if(dzDom.partsList) dzDom.partsList.innerHTML = '';
   // Clear the previous organism's fact from the sidebar.
   const t = document.getElementById('sid-title-dz'), sub = document.getElementById('sid-sub-dz'), b = document.getElementById('sid-body-dz');
   if(t) t.textContent = 'Select a structure';
-  if(sub) sub.textContent = 'Zoom in, then tap a hotspot';
-  if(b) b.innerHTML = '<div class="sid-empty"><div class="big-icon">🌀</div>Scroll, pinch, or use the ＋/－ buttons to dive from the whole organism down to DNA. Tap any labeled point along the way.</div>';
-  if(currentView === 'deepzoom') dzBuildHotspotDom();
+  if(sub) sub.textContent = 'Zoom in, then tap any part';
+  if(b) b.innerHTML = '<div class="sid-empty"><div class="big-icon">🌀</div>Scroll, pinch, or use the ＋/－ buttons to dive from the whole organism down to DNA. Tap any part of the model along the way, or pick one from the list above.</div>';
   if(typeof dzRequestRender === 'function') dzRequestRender();
 }
 
@@ -823,7 +822,6 @@ function dzOnEnterView(){
     return;
   }
   if(dzDom.loadBadge) dzDom.loadBadge.style.display = 'none';
-  if(dzDom.hotspotLayer && !dzDom.hotspotLayer.childElementCount) dzBuildHotspotDom();
   dzResize();
   dzRequestRender();
 }
@@ -832,39 +830,10 @@ function dzOnLeaveView(){
 }
 
 /* ============================================================
-   HOTSPOT DOM (built once per org; shown/hidden per active tier)
+   SELECTION -- by clicking the model or the sidebar parts list
    ============================================================ */
-function dzBuildHotspotDom(){
-  const layer = dzDom.hotspotLayer;
-  if(!layer) return;
-  layer.innerHTML = '';
-  dzHotspotAnchors = [];
-  DZ_TIERS.forEach(tier => {
-    const entry = dzGetOrBuildTier(tier.id);
-    if(!entry) return;
-    entry.hotspots.forEach(hs => {
-      const el = document.createElement('div');
-      el.className = 'hs-dot';
-      el.textContent = hs.label[0];
-      el.style.borderColor = hs.color;
-      el.style.color = hs.color;
-      el.style.background = hs.color + '22';
-      el.style.display = 'none';
-      el.tabIndex = 0;
-      el.setAttribute('role', 'button');
-      el.setAttribute('aria-label', hs.label);
-      const handler = () => dzSelectHotspot(tier.id, hs.id);
-      el.addEventListener('click', handler);
-      el.addEventListener('keydown', e => { if(e.key === 'Enter' || e.key === ' ') handler(); });
-      layer.appendChild(el);
-      dzHotspotAnchors.push({ tierId: tier.id, hs, group: entry.group, el });
-    });
-  });
-}
-
 function dzSelectHotspot(tierId, hsId){
   dzActiveHsKey = tierId + ':' + hsId;
-  dzHotspotAnchors.forEach(a => a.el.classList.toggle('active', (a.tierId+':'+a.hs.id) === dzActiveHsKey));
   if(dzDom.partsList) Array.from(dzDom.partsList.children).forEach(row => row.classList.toggle('active', row.dataset.hsKey === dzActiveHsKey));
   const entry = dzGetOrBuildTier(tierId);
   const hs = entry.hotspots.find(h => h.id === hsId);
@@ -909,15 +878,16 @@ function dzHotspotAt(clientX, clientY){
     dzRaycaster.setFromCamera(ndc, dzCamera);
     const hits = dzRaycaster.intersectObject(entry.group, true);
     if(hits.length) anyHit = true;
-    let shell = null;
+    let shell = null, first = null;
     for(const h of hits){
       let o = h.object, hs = null;
       while(o && o !== entry.group && !(hs = map.get(o))) o = o.parent;
       if(!hs) continue;
-      if(!DZ_ENCLOSING.has(hs.id)) return hs;
-      if(!shell) shell = hs;
+      if(first){ if(hs.inside === first.id) return hs; } // visible through the part in front
+      else if(!DZ_ENCLOSING.has(hs.id)) first = hs;
+      else if(!shell) shell = hs;
     }
-    return shell;
+    return first || shell;
   };
   let found = castAt(clientX, clientY);
   // Thin parts (DNA rungs, ER sheets, Golgi arcs) are easy to miss by a few
@@ -945,11 +915,9 @@ function dzHotspotAt(clientX, clientY){
   return best ? { tierId, hs: best } : null;
 }
 
-/* Sidebar list of every part in the CURRENT tier -- a calmer, uncluttered
-   complement to the on-model hotspot dots (which stay too, per request).
-   Same click target (dzSelectHotspot) as the dots, so both paths glow the
-   same mesh and show the same fact; this just means every part is named
-   somewhere on screen even when only 2-3 dots are shown at once. */
+/* Sidebar list of every part in the CURRENT tier. Uses the same
+   dzSelectHotspot() as clicking the model, so both light up the same meshes
+   and show the same fact. It is also the keyboard route to every part. */
 let dzPartsListTierId = null;
 function dzUpdatePartsList(tierId){
   if(!dzDom.partsList || tierId === dzPartsListTierId) return;
@@ -995,7 +963,6 @@ function dzGetTierState(zoom){
   return { idx, tier, t, blend, next: hasNext ? DZ_TIERS[idx + 1] : null };
 }
 
-let dzLastPrimaryTierId = null;
 function dzApplyTierVisibility(state){
   // Hide the previously-active tiers that are no longer relevant (cheap: only
   // ever 1-2 groups are visible, so there's nothing expensive to sweep here).
@@ -1035,16 +1002,6 @@ function dzApplyTierVisibility(state){
     });
   }
   dzUpdatePartsList(state.tier.id);
-
-  // Hotspots: only show the dominant tier's hotspots, and only when settled
-  // (not mid-blend) to avoid dots jittering through the crossfade.
-  const showTierId = state.blend < 0.06 ? state.tier.id : null;
-  if(showTierId !== dzLastPrimaryTierId){
-    dzLastPrimaryTierId = showTierId;
-    if(!showTierId){
-      dzHotspotAnchors.forEach(a => a.el.style.display = 'none');
-    }
-  }
 }
 
 function dzSetGroupOpacity(group, fade){
@@ -1058,31 +1015,6 @@ function dzSetGroupOpacity(group, fade){
         m.opacity = base * fade;
       });
     }
-  });
-}
-
-function dzUpdateHotspotScreenPositions(){
-  if(!dzHotspotAnchors.length || dzLastPrimaryTierId === null) return;
-  if(!dzCachedRect) dzCachedRect = dzDom.wrap.getBoundingClientRect();
-  const rect = dzCachedRect;
-  const tmp = new THREE.Vector3();
-  dzHotspotAnchors.forEach(a => {
-    const visible = a.tierId === dzLastPrimaryTierId;
-    if(!visible){ a.el.style.display = 'none'; return; }
-    tmp.set(a.hs.localPos[0], a.hs.localPos[1], a.hs.localPos[2]);
-    a.group.localToWorld(tmp);
-    tmp.project(dzCamera);
-    // Same fix as the 3D Anatomy tab: hide if behind the camera OR
-    // projected outside the visible frame, not just behind-camera.
-    if(tmp.z > 1 || tmp.z < -1 || Math.abs(tmp.x) > 1.08 || Math.abs(tmp.y) > 1.08){
-      a.el.style.display = 'none';
-      return;
-    }
-    const x = (tmp.x * 0.5 + 0.5) * rect.width;
-    const y = (-tmp.y * 0.5 + 0.5) * rect.height;
-    a.el.style.left = x + 'px';
-    a.el.style.top = y + 'px';
-    a.el.style.display = 'flex';
   });
 }
 
@@ -1112,7 +1044,6 @@ function dzAnimate(now){
     wireControlsUpdateCam();
     const state = dzGetTierState(dzZoom);
     dzApplyTierVisibility(state);
-    dzUpdateHotspotScreenPositions();
     dzRenderer.render(dzScene, dzCamera);
     dzRenderNeeded = false;
     dzLastRenderTime = now;
